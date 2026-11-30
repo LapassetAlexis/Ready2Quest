@@ -79,6 +79,14 @@ Theme.WHITE     = { 1, 1, 1 }
 Theme.SHADOW    = { 0, 0, 0 }
 Theme.SHADE     = { soft = 0.25, mid = 0.45, veil = 0.66, strong = 0.8 }
 Theme.SHINY     = { 1, 0.89, 0.48 }
+-- Ready2Quest 2.2.0 : les quatre éléments du chamane (roue des totems), lus
+-- sur la plaque sombre (INK) : Terre 9,2, Feu 7,2, Eau 7,9, Air 13,1
+Theme.ELEMENT = {
+	earth = { 0.604, 0.765, 0.353 }, -- #9ac35a
+	fire  = { 0.941, 0.514, 0.290 }, -- #f0834a
+	water = { 0.373, 0.690, 0.918 }, -- #5fb0ea
+	air   = { 0.812, 0.851, 0.894 }, -- #cfd9e4
+}
 
 -- socle 2.11.0 : états des contrôles (docs/UI.md, « États »)
 Theme.HOVER_ALPHA = 0.06   -- voile blanc d'une carte ou d'une ligne survolée (1,18 × la luminance du fond)

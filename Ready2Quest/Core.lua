@@ -1074,7 +1074,15 @@ local COMMANDS = {
 			self:Print(L.CHK_REAGENTS_NONE)
 		end
 	end,
-	["diag"] = function(self)
+	["diag"] = function(self, rest)
+		-- 2.2.0 : /r2q diag chamane, la sonde de l'aide au chamane (Shaman.lua) ;
+		-- elle se relance d'elle-même au combat suivant
+		local word = tostring(rest or ""):lower()
+		if (word:find("^chaman") or word:find("^shaman")) and self.ShamanDiag then
+			self:ShamanDiag("now")
+			if self.ShamanProbeArm then self:ShamanProbeArm() end
+			return
+		end
 		self:Print(L.MSG_DIAG_HEADER .. " v" .. tostring(ns.version or "?"))
 		if self.PrintCapabilities then self:PrintCapabilities() end
 		-- 1.32.0 : socle partagé avec QuestCompanion, ou propre

@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 2.2.0 — La roue des totems (bêta)
+
+- **Chamane : la roue des totems.** Tiens la touche, la roue s'ouvre sous le curseur ; vise ; relâche : le totem part, en combat aussi. Un secteur par élément (Terre en haut, puis Feu, Eau, Air dans le sens des aiguilles) ; geste court = le totem favori de l'élément, geste long = le totem visé. Au centre : rien. Trois totems par élément pour commencer, dans l'ordre utile en quête, toujours au rang le plus haut appris ; un élément sans son objet-totem dans les sacs reste grisé.
+- La touche se choisit dans le menu Raccourcis du jeu, section Ready2Quest (Ready2Quest le rappelle une fois tant qu'elle n'est pas choisie).
+- `/r2q diag chamane` : un relevé de ce que le jeu laisse lire (totems posés, arme, bouclier, recharges, mana), refait de lui-même au combat suivant, à capturer pour la suite.
+
+*English:* Shaman totem wheel: hold the key, aim, release; one sector per element, short move for the element's favourite, long move for the aimed totem, works in combat. Pick the key in Key Bindings, Ready2Quest section. `/r2q diag chamane` reports what the game lets an addon read.
+
 ## 2.1.0 — Mot de l'ombre : Mort sans retour
 
 - **Prêtre** : l'icône de **Mot de l'ombre : Mort** remplace le crâne au-dessus de la cible quand le sort la tue à coup sûr. S'il ne la tue pas, il te renvoie 30 % de ta vie : l'icône dit quand ce risque n'existe pas. En recharge (18 s) ou hors de portée, le crâne revient. Quand elle s'allume, la coche de portée et le crâne s'effacent : rien ne reste derrière. La recharge est comptée par Ready2Quest à chaque lancer (le jeu la cache souvent).

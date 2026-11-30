@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roue des totems, disposition B</title>
+<style>
+  body { margin: 0; background: var(--background, #ffffff); }
+  .wrap { font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--foreground, #171717);
+    background: var(--background, #ffffff); padding: 6px 4px 12px; font-size: 14px; line-height: 1.45; max-width: 900px; margin: 0 auto; }
+  .wrap h1 { font-size: 16px; margin: 0 0 2px; font-weight: 650; }
+  .wrap p { margin: 0 0 8px; color: var(--muted-foreground, #5f6368); }
+  .row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin: 8px 0 10px; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field > span { color: var(--muted-foreground, #5f6368); font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border, #d4d4d8); border-radius: var(--radius, 8px); overflow: hidden; }
+  .seg button { font: inherit; font-size: 13px; padding: 5px 11px; border: 0; background: var(--card, #ffffff); color: var(--card-foreground, #171717); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border, #d4d4d8); }
+  .seg button:hover { background: var(--accent, #f1f1f3); color: var(--accent-foreground, #171717); }
+  .seg button[aria-pressed="true"] { background: var(--primary, #1f2937); color: var(--primary-foreground, #ffffff); }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .check input { accent-color: var(--primary, #1f2937); }
+
+  /* --- la scène : palette fixe de Ready2Quest, limitée à la maquette --- */
+  .stage { --ink: #0f1217; --ink2: #171b21; --edge: #3a424a; --edge-soft: #2a3138; --gold: #e8a54b; --gold-light: #f6c77d;
+    --text: #d9d4c7; --title: #f2e8d4; --earth: #9ac35a; --fire: #f0834a; --water: #5fb0ea; --air: #cfd9e4;
+    position: relative; height: 540px; border-radius: 10px; overflow: hidden; border: 1px solid var(--edge);
+    background: radial-gradient(120% 90% at 50% 20%, #2b3a33 0%, #1b2420 45%, #10151a 100%);
+    user-select: none; -webkit-user-select: none; touch-action: none; cursor: crosshair; outline: none; }
+  .stage:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
+  .hint { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--text); opacity: .55; font-size: 14px; pointer-events: none; }
+  .hint b { color: var(--title); font-weight: 600; }
+  .posed { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; pointer-events: none; }
+  .slot { width: 44px; text-align: center; font-size: 11px; color: var(--text); }
+  .slot .box { width: 40px; height: 40px; margin: 0 auto 3px; border-radius: 7px; border: 2px solid var(--edge); background: var(--ink); display: grid; place-items: center; overflow: hidden; }
+  .slot .box img { width: 100%; height: 100%; display: block; }
+  .slot .box span { font-size: 10px; opacity: .6; }
+  .slot.on .box { border-color: var(--c); }
+  .posed-title { position: absolute; left: 12px; top: 74px; font-size: 11px; color: var(--text); opacity: .6; pointer-events: none; }
+  .log { position: absolute; left: 12px; bottom: 10px; right: 12px; font-size: 13px; color: var(--text); pointer-events: none; }
+  .log div { margin-top: 2px; }
+  .log div:last-child { color: var(--title); font-weight: 600; }
+  .log div:not(:last-child) { opacity: .5; }
+  svg.wheel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+  .plate { fill: #171b21; fill-opacity: .93; stroke: #3a424a; stroke-width: 1.2; }
+  .plate.hot { fill: #2b3038; stroke: #e8a54b; stroke-width: 2; }
+  .plate.off { fill-opacity: .55; stroke-dasharray: 3 4; }
+  .hub { fill: #0f1217; fill-opacity: .92; stroke: #3a424a; stroke-width: 1.2; }
+  .band { fill: none; stroke-width: 5; stroke-linecap: butt; }
+  .glabel { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .name { fill: #f2e8d4; font-size: 15px; font-weight: 650; }
+  .effect { fill: #d9d4c7; font-size: 12.5px; }
+  .tag { fill: #e8a54b; font-size: 11px; font-weight: 600; }
+  .ic { clip-path: inset(0 round 6px); }
+  .dim { opacity: .35; }
+  .ring-on { fill: none; stroke: #f6c77d; stroke-width: 2.4; }
+
+  /* --- réglage des totems de la roue --- */
+  .cfg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  @media (max-width: 680px) { .cfg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .col { border: 1px solid var(--border, #d4d4d8); border-radius: var(--radius, 8px); background: var(--card, #ffffff); color: var(--card-foreground, #171717); padding: 8px 9px; }
+  .col h2 { font-size: 13px; margin: 0 0 6px; display: flex; align-items: center; gap: 7px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .t { display: grid; grid-template-columns: auto 22px 1fr auto; gap: 6px; align-items: center; font-size: 12.5px; padding: 2px 0; }
+  .t img { width: 22px; height: 22px; border-radius: 4px; display: block; }
+  .t input { accent-color: var(--primary, #1f2937); margin: 0; }
+  .t .fav { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-foreground, #5f6368); font-size: 11.5px; }
+  .none { font-size: 12.5px; color: var(--muted-foreground, #5f6368); }
+  .foot { font-size: 12.5px; color: var(--muted-foreground, #5f6368); margin-top: 10px; }
+  .foot b { color: var(--foreground, #171717); font-weight: 600; }
+  pre { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Roue des totems, disposition B : maquette de référence</h1>
+  <p>Dans la zone sombre, <b>maintiens le clic</b> (c'est la touche en jeu), glisse, relâche. <b>Geste court</b> : le totem favori de l'élément. <b>Geste long</b> : le totem visé. Au centre : rien. Après un clic dans la zone, la touche <b>T</b> marche aussi.</p>
+
+  <div class="row">
+    <div class="field"><span>Niveau du chamane</span><div class="seg" id="levels"></div></div>
+    <div class="field" style="display:none"><div class="seg" id="layouts"><button data-layout="B">B</button></div></div>
+  </div>
+  <div class="row">
+    <label class="check"><input type="checkbox" id="atCenter"> Roue au centre de l'écran (sinon : sous le curseur)</label>
+    <label class="check" id="tapWrap"><input type="checkbox" id="tapRecall"> Relâcher au centre = Rappel totémique (niveau 20), au lieu de « rien »</label>
+  </div>
+
+  <div class="stage" id="stage" tabindex="0" aria-label="Zone d'essai de la roue des totems">
+    <div class="posed" id="posed"></div>
+    <div class="posed-title">Totems posés</div>
+    <div class="hint" id="hint">Maintiens le clic ici, glisse, relâche</div>
+    <svg class="wheel" id="wheel" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="cfg" id="cfg"></div>
+  <p class="foot" id="foot"></p>
+  <pre id="selftest"></pre><pre id="err"></pre>
+</div>
+
+<script>const DATA = /*DATA*/;</script>
+<script>
+(function () {
+  "use strict";
+  window.addEventListener("error", function (e) { document.getElementById("err").textContent += e.message + " @" + e.lineno + "\n"; });
+
+  var ELEMENTS = ["earth", "fire", "water", "air"];            // ordre du jeu : Terre, Feu, Eau, Air
+  var LABEL = { earth: "Terre", fire: "Feu", water: "Eau", air: "Air" };
+  var FIRST = { earth: 4, fire: 10, water: 20, air: 30 };       // niveau de l'objet-totem (quête)
+  var COLOR = { earth: "#9ac35a", fire: "#f0834a", water: "#5fb0ea", air: "#cfd9e4" };
+  // ordre de préférence pour le choix par défaut (maquette) : les plus utiles en quête et en donjon d'abord
+  var PRIORITY = {
+    earth: ["Strength of Earth Totem", "Stoneskin Totem", "Earthbind Totem", "Tremor Totem", "Stoneclaw Totem"],
+    fire: ["Searing Totem", "Magma Totem", "Flametongue Totem", "Frost Resistance Totem"],
+    water: ["Mana Spring Totem", "Healing Stream Totem", "Poison Cleansing Totem", "Mana Tide Totem", "Disease Cleansing Totem", "Fire Resistance Totem"],
+    air: ["Windfury Totem", "Grace of Air Totem", "Grounding Totem", "Nature Resistance Totem", "Windwall Totem", "Sentry Totem"]
+  };
+  var LEVELS = [9, 20, 30, 40, 60];
+  var DEAD = 30, R1 = 86, R2 = 152, RA1 = 48, RA2 = 134;       // rayons (px) : zone morte, couronnes
+  var GCD = 1000, TAP = 250;
+
+  var S = { level: 9, layout: "B", atCenter: false, tapRecall: false, open: false, cx: 0, cy: 0, hover: null,
+            downAt: 0, lastCast: -1e9, active: {}, cfg: {}, last: null, lines: [] };
+  var byId = {};
+  DATA.totems.forEach(function (t) { byId[t.id] = t; });
+  var RECALL = DATA.extras[0];
+
+  function $(id) { return document.getElementById(id); }
+  function known(element) {
+    return DATA.totems.filter(function (t) { return t.element === element && t.level <= S.level; });
+  }
+  function defaults() {
+    S.cfg = {};
+    ELEMENTS.forEach(function (e) {
+      var list = known(e).slice().sort(function (a, b) { return PRIORITY[e].indexOf(a.en) - PRIORITY[e].indexOf(b.en); });
+      var picked = list.slice(0, 3).map(function (t) { return t.id; });
+      S.cfg[e] = { list: picked, fav: picked.length ? picked[0] : null };
+    });
+    S.active = {};
+  }
+  function configured(element) {
+    // dans l'ordre de la colonne (niveau d'apprentissage), pour que les places ne bougent pas quand on coche
+    var c = S.cfg[element];
+    return known(element).filter(function (t) { return c.list.indexOf(t.id) >= 0; });
+  }
+
+  // ---------------------------------------------------------------- géométrie (fonctions pures)
+  // angle en degrés : 0 = haut, sens des aiguilles d'une montre
+  function angleOf(dx, dy) { return (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; }
+  function modelA() {
+    var all = [];
+    ELEMENTS.forEach(function (e) { configured(e).forEach(function (t) { all.push(t); }); });
+    return all;
+  }
+  function pickA(dx, dy) {
+    var all = modelA(), n = all.length, dist = Math.sqrt(dx * dx + dy * dy);
+    if (!n || dist < DEAD) return null;
+    var step = 360 / n, index = Math.floor(((angleOf(dx, dy) + step / 2) % 360) / step);
+    return { totem: all[index], zone: "slice", index: index };
+  }
+  // disposition B : les éléments qui ont au moins un totem choisi se partagent le cercle
+  // (1 élément : tout le tour ; 2 : haut et bas ; 3 : tiers ; 4 : haut, droite, bas, gauche)
+  function sectorsB() {
+    var present = ELEMENTS.filter(function (e) { return configured(e).length > 0; });
+    var span = present.length ? 360 / present.length : 0;
+    return present.map(function (e, i) { return { element: e, center: i * span, span: span, list: configured(e) }; });
+  }
+  function pickB(dx, dy) {
+    var dist = Math.sqrt(dx * dx + dy * dy), secs = sectorsB();
+    if (dist < DEAD || !secs.length) return null;
+    var span = secs[0].span, turned = (angleOf(dx, dy) + span / 2) % 360;
+    var q = Math.min(secs.length - 1, Math.floor(turned / span)), sec = secs[q];
+    if (dist < R1) return { totem: byId[S.cfg[sec.element].fav] || sec.list[0], zone: "fav", element: sec.element };
+    var k = sec.list.length, sub;
+    if (secs.length === 1) sub = Math.floor(((angleOf(dx, dy) + 180 / k) % 360) / (360 / k));
+    else sub = Math.min(k - 1, Math.floor((turned - q * span) / (span / k)));
+    return { totem: sec.list[sub], zone: "sub", element: sec.element, index: sub };
+  }
+  function pick(dx, dy) { return S.layout === "A" ? pickA(dx, dy) : pickB(dx, dy); }
+
+  // ---------------------------------------------------------------- dessin
+  function pt(r, a) { var rad = a * Math.PI / 180; return [S.cx + r * Math.sin(rad), S.cy - r * Math.cos(rad)]; }
+  function f(n) { return n.toFixed(1); }
+  function sector(r1, r2, a1, a2) {
+    var p1 = pt(r2, a1), p2 = pt(r2, a2), p3 = pt(r1, a2), p4 = pt(r1, a1), big = (a2 - a1) > 180 ? 1 : 0;
+    return "M" + f(p1[0]) + " " + f(p1[1]) + " A" + r2 + " " + r2 + " 0 " + big + " 1 " + f(p2[0]) + " " + f(p2[1]) +
+      " L" + f(p3[0]) + " " + f(p3[1]) + " A" + r1 + " " + r1 + " 0 " + big + " 0 " + f(p4[0]) + " " + f(p4[1]) + " Z";
+  }
+  function arc(r, a1, a2) {
+    var p1 = pt(r, a1), p2 = pt(r, a2), big = (a2 - a1) > 180 ? 1 : 0;
+    return "M" + f(p1[0]) + " " + f(p1[1]) + " A" + r + " " + r + " 0 " + big + " 1 " + f(p2[0]) + " " + f(p2[1]);
+  }
+  function icon(t, r, a, size, dim) {
+    var p = pt(r, a);
+    return '<image class="ic' + (dim ? " dim" : "") + '" href="' + t.icon + '" x="' + f(p[0] - size / 2) + '" y="' + f(p[1] - size / 2) +
+      '" width="' + size + '" height="' + size + '"/>';
+  }
+  function isActive(t) { var a = S.active[t.element]; return a && a.totem.id === t.id && a.until > performance.now(); }
+  function activeRing(t, r, a, size) {
+    if (!isActive(t)) return "";
+    var p = pt(r, a);
+    return '<rect class="ring-on" x="' + f(p[0] - size / 2 - 3) + '" y="' + f(p[1] - size / 2 - 3) + '" width="' + (size + 6) +
+      '" height="' + (size + 6) + '" rx="8"/>';
+  }
+  function plate(top, width, height) {
+    return '<rect class="hub" x="' + f(S.cx - width / 2) + '" y="' + f(top) + '" width="' + f(width) + '" height="' + height + '" rx="7"/>';
+  }
+  function label(hit) {
+    // le nom et l'effet, sous la roue (au-dessus si elle est trop basse)
+    var stage = $("stage"), outer = S.layout === "A" ? RA2 : R2, below = S.cy + outer + 92 < stage.clientHeight;
+    var y = below ? S.cy + outer + 68 : S.cy - outer - 64, out = "";
+    if (!hit) return plate(y - 20, 250, 30) + '<text class="effect" x="' + f(S.cx) + '" y="' + f(y) + '" text-anchor="middle">Relâche au centre : ' +
+      (S.tapRecall && S.level >= RECALL.level ? "Rappel totémique" : "rien") + "</text>";
+    if (!hit.totem) {
+      return '<text class="effect" x="' + f(S.cx) + '" y="' + f(y) + '" text-anchor="middle">Pas encore de totem ' +
+        (hit.element === "earth" ? "de terre" : hit.element === "fire" ? "de feu" : hit.element === "water" ? "d’eau" : "d’air") +
+        " (niveau " + FIRST[hit.element] + ")</text>";
+    }
+    var wide = Math.max(hit.totem.fr.length * 9.2, (hit.totem.effect.length + (isActive(hit.totem) ? 13 : 0)) * 7) + 36;
+    out += plate(y - (hit.zone === "fav" ? 38 : 22), wide, hit.zone === "fav" ? 66 : 50);
+    out += '<text class="name" x="' + f(S.cx) + '" y="' + f(y) + '" text-anchor="middle">' + hit.totem.fr + "</text>";
+    out += '<text class="effect" x="' + f(S.cx) + '" y="' + f(y + 18) + '" text-anchor="middle">' + hit.totem.effect +
+      (isActive(hit.totem) ? " · déjà posé" : "") + "</text>";
+    if (hit.zone === "fav") out += '<text class="tag" x="' + f(S.cx) + '" y="' + f(y - 19) + '" text-anchor="middle">FAVORI ' + LABEL[hit.element].toUpperCase() + "</text>";
+    return out;
+  }
+  function drawA() {
+    var all = modelA(), n = all.length, out = "", step = n ? 360 / n : 0, hot = S.hover && S.hover.zone === "slice" ? S.hover.index : -1;
+    for (var i = 0; i < n; i++) {
+      var a1 = -step / 2 + i * step + (n > 1 ? 0.8 : 0), a2 = -step / 2 + (i + 1) * step - (n > 1 ? 0.8 : 0), t = all[i];
+      if (n === 1) { a1 = 0; a2 = 359.9; }
+      out += '<path class="plate' + (i === hot ? " hot" : "") + '" d="' + sector(RA1, RA2, a1, a2) + '"/>';
+      out += '<path class="band" stroke="' + COLOR[t.element] + '" d="' + arc(RA2 + 6, a1, a2) + '"/>';
+      out += icon(t, (RA1 + RA2) / 2, i * step, 40) + activeRing(t, (RA1 + RA2) / 2, i * step, 40);
+    }
+    // nom de chaque groupe, au milieu de son arc
+    var at = 0;
+    ELEMENTS.forEach(function (e) {
+      var k = configured(e).length;
+      if (!k) return;
+      var mid = k === n ? 0 : -step / 2 + (at + k / 2) * step, p = pt(RA2 + 22, mid);
+      out += '<text class="glabel" fill="' + COLOR[e] + '" x="' + f(p[0]) + '" y="' + f(p[1] + 4) + '" text-anchor="middle">' + LABEL[e] + "</text>";
+      at += k;
+    });
+    out += '<circle class="hub" cx="' + f(S.cx) + '" cy="' + f(S.cy) + '" r="' + (DEAD - 2) + '"/>';
+    return out;
+  }
+  function drawB() {
+    var out = "", secs = sectorsB();
+    secs.forEach(function (sec) {
+      var e = sec.element, c = sec.center, half = sec.span / 2, full = sec.span >= 360;
+      var a1 = full ? 0 : c - half + 1, a2 = full ? 359.9 : c + half - 1, list = sec.list, fav = byId[S.cfg[e].fav] || list[0];
+      var hot = S.hover && S.hover.element === e ? S.hover : null;
+      out += '<path class="plate' + (hot && hot.zone === "fav" ? " hot" : "") + '" d="' + sector(DEAD + 4, R1 - 2, a1, a2) + '"/>';
+      out += '<path class="band" stroke="' + COLOR[e] + '" d="' + arc(R2 + 6, a1, a2) + '"/>';
+      var lp = pt(R2 + 22, c);
+      out += '<text class="glabel" fill="' + COLOR[e] + '" x="' + f(lp[0]) + '" y="' + f(lp[1] + 4) + '" text-anchor="middle">' + LABEL[e] + "</text>";
+      out += icon(fav, (DEAD + R1) / 2 + 2, c, 38) + activeRing(fav, (DEAD + R1) / 2 + 2, c, 38);
+      var k = list.length, step = sec.span / k, mid = (R1 + R2) / 2 + 2, from = full ? -step / 2 : c - half;
+      var size = Math.max(22, Math.min(38, Math.floor(step * Math.PI / 180 * mid) - 10));
+      for (var i = 0; i < k; i++) {
+        var s1 = from + i * step + 0.8, s2 = from + (i + 1) * step - 0.8, t = list[i];
+        if (full && k === 1) { s1 = 0; s2 = 359.9; }
+        out += '<path class="plate' + (hot && hot.zone === "sub" && hot.index === i ? " hot" : "") + '" d="' + sector(R1 + 2, R2, s1, s2) + '"/>';
+        out += icon(t, mid, from + (i + 0.5) * step, size) + activeRing(t, mid, from + (i + 0.5) * step, size);
+      }
+    });
+    out += '<circle class="hub" cx="' + f(S.cx) + '" cy="' + f(S.cy) + '" r="' + (DEAD - 2) + '"/>';
+    return out;
+  }
+  function draw() {
+    var svg = $("wheel");
+    if (!S.open) { svg.innerHTML = ""; $("hint").style.display = S.lines.length ? "none" : ""; return; }
+    $("hint").style.display = "none";
+    svg.innerHTML = (S.layout === "A" ? drawA() : drawB()) + label(S.hover);
+  }
+
+  // ---------------------------------------------------------------- jeu
+  function say(text) { S.lines.push(text); S.lines = S.lines.slice(-4); $("log").innerHTML = S.lines.map(function (l) { return "<div>" + l + "</div>"; }).join(""); }
+  function seconds(t) { var m = /(\d+)\s*(min|s)(?!.*\d)/.exec(t.duration); return m ? (+m[1]) * (m[2] === "min" ? 60 : 1) : 60; }
+  function posed() {
+    var now = performance.now();
+    $("posed").innerHTML = ELEMENTS.map(function (e) {
+      var a = S.active[e], on = a && a.until > now, left = on ? Math.ceil((a.until - now) / 1000) : 0;
+      var time = on ? Math.floor(left / 60) + ":" + ("0" + (left % 60)).slice(-2) : LABEL[e];
+      return '<div class="slot' + (on ? " on" : "") + '" style="--c:' + COLOR[e] + '"><div class="box">' +
+        (on ? '<img alt="" src="' + a.totem.icon + '">' : "<span></span>") + "</div>" + time + "</div>";
+    }).join("");
+  }
+  function cast(t) {
+    var now = performance.now();
+    if (now - S.lastCast < GCD) { say("Trop tôt : recharge globale des totems (1 s). " + t.fr + " n’est pas parti."); return; }
+    S.lastCast = now;
+    S.active[t.element] = { totem: t, until: now + seconds(t) * 1000 };
+    say("Lancé : " + t.fr + " (" + LABEL[t.element] + ")");
+    posed();
+  }
+  function recall() { S.active = {}; say("Rappel totémique : totems rappelés, un quart de leur mana rendu."); posed(); }
+  function where(e) { var r = $("stage").getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function press(p) {
+    var stage = $("stage"), margin = (S.layout === "A" ? RA2 : R2) + 40;
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (S.atCenter) { S.cx = w / 2; S.cy = h / 2; }
+    else { S.cx = Math.max(margin, Math.min(w - margin, p.x)); S.cy = Math.max(margin, Math.min(h - margin, p.y)); }
+    S.open = true; S.downAt = performance.now(); S.hover = pick(p.x - S.cx, p.y - S.cy); draw();
+  }
+  function move(p) { if (S.open) { S.hover = pick(p.x - S.cx, p.y - S.cy); draw(); } }
+  function release(p) {
+    if (!S.open) return;
+    var hit = pick(p.x - S.cx, p.y - S.cy), quick = performance.now() - S.downAt < TAP;
+    S.open = false; S.hover = null; draw();
+    if (hit && hit.totem) cast(hit.totem);
+    else if (hit) say("Rien : pas encore de totem de cet élément.");
+    else if (S.tapRecall && S.level >= RECALL.level) recall();
+    else say("Annulé (relâché au centre).");
+    draw();
+  }
+
+  // ---------------------------------------------------------------- réglage
+  function buildConfig() {
+    $("cfg").innerHTML = ELEMENTS.map(function (e) {
+      var list = known(e), c = S.cfg[e];
+      var rows = list.length ? list.map(function (t) {
+        var on = c.list.indexOf(t.id) >= 0;
+        return '<label class="t"><input type="checkbox" data-totem="' + t.id + '"' + (on ? " checked" : "") + '><img alt="" src="' + t.icon + '"><span>' +
+          short(t.fr) + (t.talent ? " (talent)" : "") + '</span><span class="fav"><input type="radio" name="fav-' + e + '" data-fav="' + t.id + '"' +
+          (c.fav === t.id ? " checked" : "") + (on ? "" : " disabled") + "> favori</span></label>";
+      }).join("") : '<div class="none">Premier totem au niveau ' + FIRST[e] + " (quête de l’objet-totem).</div>";
+      return '<div class="col"><h2><span class="dot" style="background:' + COLOR[e] + '"></span>' + LABEL[e] + "</h2>" + rows + "</div>";
+    }).join("");
+    var total = modelA().length;
+    $("foot").innerHTML = "<b>" + total + " totem" + (total > 1 ? "s" : "") + " dans la roue.</b> Coche ceux que tu veux y voir et choisis le favori de chaque élément. Les éléments que tu as se partagent le cercle : un seul fait tout le tour, quatre font quatre quarts (Terre en haut, puis Feu, Eau, Air dans le sens des aiguilles). " +
+      "Les icônes sont celles du jeu, affichées ici pour l\u2019essai seulement.";
+  }
+  function short(name) { var n = name.replace(/^Totem (de |d\u2019|d')?/, ""); return n.charAt(0).toUpperCase() + n.slice(1); }
+  function setPressed(container, attr, value) {
+    Array.prototype.forEach.call(container.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute(attr) === String(value))); });
+  }
+  function refresh() {
+    setPressed($("levels"), "data-level", S.level); setPressed($("layouts"), "data-layout", S.layout);
+    $("tapWrap").style.display = S.level >= RECALL.level ? "" : "none";
+    buildConfig(); posed(); draw();
+  }
+
+  $("levels").innerHTML = LEVELS.map(function (l) { return '<button data-level="' + l + '">' + l + "</button>"; }).join("");
+  $("levels").addEventListener("click", function (e) { var l = e.target.getAttribute("data-level"); if (l) { S.level = +l; defaults(); refresh(); } });
+  $("layouts").addEventListener("click", function (e) { var l = e.target.getAttribute("data-layout"); if (l) { S.layout = l; refresh(); } });
+  $("atCenter").addEventListener("change", function (e) { S.atCenter = e.target.checked; });
+  $("tapRecall").addEventListener("change", function (e) { S.tapRecall = e.target.checked; });
+  $("cfg").addEventListener("change", function (e) {
+    var id = e.target.getAttribute("data-totem"), fav = e.target.getAttribute("data-fav");
+    if (id) {
+      var t = byId[+id], c = S.cfg[t.element], at = c.list.indexOf(t.id);
+      if (e.target.checked && at < 0) c.list.push(t.id);
+      if (!e.target.checked && at >= 0) c.list.splice(at, 1);
+      if (c.list.indexOf(c.fav) < 0) c.fav = c.list.length ? configured(t.element)[0].id : null;
+    }
+    if (fav) { var ft = byId[+fav]; S.cfg[ft.element].fav = ft.id; }
+    refresh();
+  });
+
+  var stage = $("stage");
+  stage.addEventListener("pointerdown", function (e) { if (e.button !== 0) return; stage.focus(); try { stage.setPointerCapture(e.pointerId); } catch (x) {} S.last = where(e); press(S.last); });
+  stage.addEventListener("pointermove", function (e) { S.last = where(e); move(S.last); });
+  stage.addEventListener("pointerup", function (e) { S.last = where(e); release(S.last); });
+  stage.addEventListener("pointercancel", function () { S.open = false; S.hover = null; draw(); });
+  stage.addEventListener("keydown", function (e) {
+    if ((e.key === "t" || e.key === "T") && !e.repeat && !S.open) {
+      e.preventDefault();
+      press(S.last || { x: stage.clientWidth / 2, y: stage.clientHeight / 2 });
+    }
+  });
+  stage.addEventListener("keyup", function (e) { if ((e.key === "t" || e.key === "T") && S.open) { release(S.last || { x: S.cx, y: S.cy }); } });
+  setInterval(function () { posed(); if (S.open) draw(); }, 500);
+
+  defaults(); refresh();
+
+  // ---------------------------------------------------------------- contrôle hors écran (#selftest, #shot=B,40,dx,dy)
+  var hash = location.hash.slice(1);
+  if (hash === "selftest") {
+    var report = {};
+    LEVELS.forEach(function (level) {
+      S.level = level; defaults();
+      ["A", "B"].forEach(function (layout) {
+        S.layout = layout;
+        var counts = {}, nulls = 0, inner = 0, bad = 0;
+        for (var a = 0; a < 360; a++) {
+          var rad = a * Math.PI / 180, far = pick(120 * Math.sin(rad), -120 * Math.cos(rad)), near = pick(60 * Math.sin(rad), -60 * Math.cos(rad));
+          if (pick(10 * Math.sin(rad), -10 * Math.cos(rad)) !== null) bad++;
+          if (!far || !far.totem) nulls++; else counts[far.totem.fr] = (counts[far.totem.fr] || 0) + 1;
+          if (layout === "B" && near && near.totem && near.zone === "fav") inner++;
+        }
+        report[level + layout] = { parts: Object.keys(counts).length, vides: nulls, favoris: inner, centreNonNul: bad, degres: counts };
+      });
+    });
+    $("selftest").textContent = JSON.stringify(report);
+  } else if (hash.indexOf("shot=") === 0) {
+    var a = hash.slice(5).split(",");
+    S.layout = a[0] || "B"; S.level = +(a[1] || 9); defaults(); refresh();
+    var c = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 - 10 };
+    press(c); move({ x: c.x + (+(a[2] || 0)), y: c.y + (+(a[3] || 0)) });
+    S.downAt = -1e9;
+  }
+})();
+</script>
+</body>
+</html>

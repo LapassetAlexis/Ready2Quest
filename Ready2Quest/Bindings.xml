@@ -1,0 +1,6 @@
+<!-- Raccourcis de Ready2Quest (menu Raccourcis du jeu, section « Ready2Quest ») :
+     2.2.0 : la roue des totems du chamane, un clic sur le bouton sécurisé
+     Ready2QuestTotemWheel (ShamanWheel.lua : nom et en-tête). -->
+<Bindings>
+	<Binding name="CLICK Ready2QuestTotemWheel:LeftButton" header="READY2QUEST" category="ADDONS"/>
+</Bindings>
