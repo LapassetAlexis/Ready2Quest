@@ -15,7 +15,6 @@ local DIAG = {
 	SHAMAN_DIAG_HEADER = Theme.T_GREEN .. "Ready2Quest shaman probe|r (%s, combat %s, level %s)",
 	SHAMAN_DIAG_LINE   = "  " .. Theme.T_GREEN .. "[shaman]|r ",
 }
-ns.RegisterStrings(DIAG, DIAG)
 
 local function Plain(value)
 	if ns.Plain then return ns.Plain(value) end
@@ -34,6 +33,8 @@ local function Known(spellID)
 	local known = rawget(_G, "IsPlayerSpell") or rawget(_G, "IsSpellKnown")
 	return Plain(Ask(known, spellID)) == true
 end
+
+function ns:ShamanKnows(spellID) return Known(spellID) end
 
 -- Le rang le plus haut appris d'un totem (identifiant), ou nil
 function ns:ShamanHighestRank(totem)
@@ -90,7 +91,7 @@ local function Describe(value)
 	return kind
 end
 
-local function Line(self, text) self:Print(L.SHAMAN_DIAG_LINE .. text) end
+local function Line(self, text) self:Print(DIAG.SHAMAN_DIAG_LINE .. text) end
 
 local function DescribeAll(...)
 	local parts = {}
@@ -100,7 +101,7 @@ end
 
 function ns:ShamanDiag(moment)
 	local inCombat = Plain(Ask(rawget(_G, "InCombatLockdown"))) == true
-	self:Print(self:F("SHAMAN_DIAG_HEADER", tostring(moment or "now"), tostring(inCombat),
+	self:Print(string.format(DIAG.SHAMAN_DIAG_HEADER, tostring(moment or "now"), tostring(inCombat),
 		Describe(Ask(rawget(_G, "UnitLevel"), "player"))))
 	local secrets = rawget(_G, "C_Secrets")
 	if secrets then

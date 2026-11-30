@@ -98,6 +98,18 @@ local function NewRegion(kind, name, parent)
 		texture.drawLayer, texture.subLevel = layer, subLevel
 		return texture
 	end
+	-- 2.2.0 (roue des totems) : traits (CreateLine), icône grisée (pas de masque :
+	-- des tests du compagnon vérifient le repli sans masque)
+	function region:CreateLine(_, layer)
+		local line = NewRegion("Line", nil, self)
+		line.drawLayer = layer
+		function line:SetStartPoint(...) self.startPoint = { ... } end
+		function line:SetEndPoint(...) self.endPoint = { ... } end
+		function line:SetThickness(value) self.thickness = value end
+		return line
+	end
+	function region:SetDesaturated(value) self.desaturated = value and true or false end
+	function region:IsDesaturated() return self.desaturated == true end
 	function region:SetDrawLayer(layer, subLevel) self.drawLayer, self.subLevel = layer, subLevel end
 	function region:GetDrawLayer() return self.drawLayer, self.subLevel end
 	function region:GetParent() return self.mockParent end

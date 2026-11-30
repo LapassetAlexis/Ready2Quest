@@ -31,7 +31,34 @@ local FR = {
 	SHAMAN_WHEEL_FAV     = "favori",
 	SHAMAN_WHEEL_NONE    = "Pas encore de totem : le premier vient au niveau 4.",
 	SHAMAN_WHEEL_NOITEM  = "Objet-totem manquant",
-	SHAMAN_WHEEL_NOKEY   = "Roue des totems : choisis sa touche dans Raccourcis, section Ready2Quest.",
+	SHAMAN_WHEEL_NOKEY   = "Roue des totems : choisis sa touche dans Ma classe (/r2q roue) ou dans Raccourcis, section Ready2Quest.",
+	SHAMAN_WHEEL_POSED   = "déjà posé",
+	SHAMAN_WHEEL_NEW     = "Nouveau totem : %s. L'ajouter à la roue : Ma classe › Roue des totems (/r2q roue).",
+	SHAMAN_WHEEL_ADDED   = "Nouveau totem dans la roue : %s.",
+	SHAMAN_WHEEL_LATER   = "Pas pendant un combat : la roue se règle après.",
+	SHAMAN_WHEEL_RECALL  = "Rappel totémique",
+	SHAMAN_WHEEL_CANCEL  = "Annuler",
+	SHAMAN_FX_strength   = "augmente la Force du groupe",
+	SHAMAN_FX_stoneskin  = "réduit les dégâts de mêlée subis",
+	SHAMAN_FX_earthbind  = "ralentit les ennemis autour",
+	SHAMAN_FX_tremor     = "retire peur, charme et sommeil",
+	SHAMAN_FX_stoneclaw  = "attire les coups des ennemis",
+	SHAMAN_FX_searing    = "frappe ta cible de feu",
+	SHAMAN_FX_magma      = "brûle les ennemis autour",
+	SHAMAN_FX_flametongue = "arme du groupe : dégâts de feu",
+	SHAMAN_FX_frostres   = "résistance au Givre du groupe",
+	SHAMAN_FX_manaspring = "rend du mana au groupe",
+	SHAMAN_FX_healing    = "soigne le groupe peu à peu",
+	SHAMAN_FX_poison     = "retire un poison toutes les 5 s",
+	SHAMAN_FX_manatide   = "rend beaucoup de mana, peu de temps",
+	SHAMAN_FX_disease    = "retire une maladie toutes les 5 s",
+	SHAMAN_FX_fireres    = "résistance au Feu du groupe",
+	SHAMAN_FX_windfury   = "arme du groupe : coups en plus",
+	SHAMAN_FX_graceair   = "augmente l'Agilité du groupe",
+	SHAMAN_FX_grounding  = "attire un sort ennemi",
+	SHAMAN_FX_natureres  = "résistance à la Nature du groupe",
+	SHAMAN_FX_windwall   = "réduit les dégâts à distance",
+	SHAMAN_FX_sentry     = "montre les alentours",
 }
 local EN = {
 	BIND_HEADER_R2Q      = "Ready2Quest",
@@ -43,10 +70,39 @@ local EN = {
 	SHAMAN_WHEEL_FAV     = "favourite",
 	SHAMAN_WHEEL_NONE    = "No totem yet: the first one comes at level 4.",
 	SHAMAN_WHEEL_NOITEM  = "Totem item missing",
-	SHAMAN_WHEEL_NOKEY   = "Totem wheel: pick its key in Key Bindings, Ready2Quest section.",
+	SHAMAN_WHEEL_NOKEY   = "Totem wheel: pick its key in My class (/r2q roue) or in Key Bindings, Ready2Quest section.",
+	SHAMAN_WHEEL_POSED   = "already placed",
+	SHAMAN_WHEEL_NEW     = "New totem: %s. Add it to the wheel: My class › Totem wheel (/r2q roue).",
+	SHAMAN_WHEEL_ADDED   = "New totem in the wheel: %s.",
+	SHAMAN_WHEEL_LATER   = "Not in combat: the wheel is set up afterwards.",
+	SHAMAN_WHEEL_RECALL  = "Totemic Recall",
+	SHAMAN_WHEEL_CANCEL  = "Cancel",
+	SHAMAN_FX_strength   = "raises the group's Strength",
+	SHAMAN_FX_stoneskin  = "reduces melee damage taken",
+	SHAMAN_FX_earthbind  = "slows enemies around it",
+	SHAMAN_FX_tremor     = "removes fear, charm and sleep",
+	SHAMAN_FX_stoneclaw  = "draws enemy attacks",
+	SHAMAN_FX_searing    = "hits your target with fire",
+	SHAMAN_FX_magma      = "burns enemies around it",
+	SHAMAN_FX_flametongue = "group weapons: fire damage",
+	SHAMAN_FX_frostres   = "group Frost resistance",
+	SHAMAN_FX_manaspring = "restores mana to the group",
+	SHAMAN_FX_healing    = "heals the group over time",
+	SHAMAN_FX_poison     = "removes a poison every 5 s",
+	SHAMAN_FX_manatide   = "lots of mana, for a short time",
+	SHAMAN_FX_disease    = "removes a disease every 5 s",
+	SHAMAN_FX_fireres    = "group Fire resistance",
+	SHAMAN_FX_windfury   = "group weapons: extra attacks",
+	SHAMAN_FX_graceair   = "raises the group's Agility",
+	SHAMAN_FX_grounding  = "draws an enemy spell",
+	SHAMAN_FX_natureres  = "group Nature resistance",
+	SHAMAN_FX_windwall   = "reduces ranged damage taken",
+	SHAMAN_FX_sentry     = "shows the surroundings",
 }
 ns.RegisterStrings(FR, EN)
-ns.RegisterDefaults({ shamanWheel = true })
+-- réglages du compte ; le contenu de la roue est par personnage (Ready2QuestCharDB)
+ns.RegisterDefaults({ shamanWheel = true, shamanWheelAtCursor = true, shamanWheelScale = 100,
+	shamanWheelCenter = "none", shamanWheelAutoAdd = true })
 
 local BUTTON_NAME = "Ready2QuestTotemWheel"
 ns.SHAMAN_WHEEL_BINDING = "CLICK " .. BUTTON_NAME .. ":LeftButton"
@@ -70,7 +126,9 @@ ns.SHAMAN_WHEEL_GEOMETRY = [[
 local result = false
 local sectors = owner:GetAttribute("sectors") or 0
 local dist = math.sqrt(dx * dx + dy * dy)
-if sectors > 0 and dist >= (owner:GetAttribute("dead") or 0) then
+if sectors > 0 and dist < (owner:GetAttribute("dead") or 0) then
+	result = owner:GetAttribute("center") or false
+elseif sectors > 0 then
 	local angle = (math.deg(math.atan2(dx, dy)) + 360) % 360
 	local span = 360 / sectors
 	local turned = (angle + span / 2) % 360
@@ -145,25 +203,91 @@ ns.ShamanWheelCenter = load5("local x, y, owner = ...\n" .. ns.SHAMAN_WHEEL_CENT
 -- ---------------------------------------------------------------------------
 -- Le contenu : par élément, les totems de la roue (hors combat)
 -- ---------------------------------------------------------------------------
+-- Le contenu choisi, par personnage : { on = { <élément> = { <clé> = true } },
+-- fav = { <élément> = <clé> }, seen = { <clé> = true } }. Un élément jamais
+-- réglé reçoit le contenu par défaut : trois totems connus dans l'ordre
+-- d'utilité, le premier favori.
+function ns:ShamanWheelConfig()
+	local db = rawget(_G, "Ready2QuestCharDB")
+	if type(db) ~= "table" then
+		db = {}
+		_G.Ready2QuestCharDB = db
+	end
+	db.wheel = type(db.wheel) == "table" and db.wheel or {}
+	local cfg = db.wheel
+	cfg.on, cfg.fav, cfg.seen = cfg.on or {}, cfg.fav or {}, cfg.seen or {}
+	return cfg
+end
+
+-- Les totems connus d'un élément, dans l'ordre d'utilité : { totem, rank }
+function ns:ShamanKnownTotems(element)
+	local list = {}
+	for _, totem in ipairs(ns.SHAMAN_TOTEMS[element]) do
+		local rank = self:ShamanHighestRank(totem)
+		if rank then list[#list + 1] = { totem = totem, rank = rank } end
+	end
+	return list
+end
+
+-- Range les totems appris depuis la dernière fois : un élément jamais réglé
+-- prend le contenu par défaut ; ensuite un nouveau totem entre seul tant que
+-- son élément en a moins de trois (réglage), sinon une ligne le propose.
+-- Rend la liste des messages à dire (pour les tests).
+function ns:ShamanWheelSettle(quiet)
+	local cfg = self:ShamanWheelConfig()
+	local auto = self:DB().shamanWheelAutoAdd ~= false
+	local said = {}
+	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do
+		local known = self:ShamanKnownTotems(element)
+		local fresh = cfg.on[element] == nil
+		if fresh and #known > 0 then cfg.on[element] = {} end
+		local on = cfg.on[element]
+		for _, entry in ipairs(known) do
+			local key = entry.totem.key
+			if not cfg.seen[key] then
+				cfg.seen[key] = true
+				local count = 0
+				for _ in pairs(on) do count = count + 1 end
+				local name = self:ShamanSpellName(entry.rank) or key
+				if count < ns.SHAMAN_WHEEL.perElement and (fresh or auto) then
+					on[key] = true
+					if not fresh then said[#said + 1] = self:F("SHAMAN_WHEEL_ADDED", name) end
+				elseif not fresh then
+					said[#said + 1] = self:F("SHAMAN_WHEEL_NEW", name)
+				end
+			end
+		end
+		if on and (not cfg.fav[element] or not on[cfg.fav[element]]) then
+			cfg.fav[element] = nil
+			for _, entry in ipairs(known) do
+				if on[entry.totem.key] then cfg.fav[element] = entry.totem.key; break end
+			end
+		end
+	end
+	if not quiet then for _, line in ipairs(said) do self:Print(line) end end
+	return said
+end
+
 -- Rend la liste des secteurs : { element, locked, totems = { { key, spell, name, icon } }, fav }
 function ns:ShamanWheelContent()
+	local cfg = self:ShamanWheelConfig()
 	local sectors = {}
-	local per = ns.SHAMAN_WHEEL.perElement
 	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do
-		local list = {}
-		for _, totem in ipairs(ns.SHAMAN_TOTEMS[element]) do
-			if #list < per then
-				local rank = self:ShamanHighestRank(totem)
-				if rank then
-					list[#list + 1] = { key = totem.key, spell = rank, name = self:ShamanSpellName(rank),
-						icon = self:ShamanSpellIcon(rank) }
-				end
+		local list, fav = {}, nil
+		local on = cfg.on[element] or {}
+		for _, entry in ipairs(self:ShamanKnownTotems(element)) do
+			local key = entry.totem.key
+			if on[key] then
+				local item = { key = key, spell = entry.rank, name = self:ShamanSpellName(entry.rank),
+					icon = self:ShamanSpellIcon(entry.rank), element = element }
+				list[#list + 1] = item
+				if cfg.fav[element] == key then fav = item end
 			end
 		end
 		if #list > 0 then
 			-- objet-totem illisible : on ne verrouille pas (« je ne sais pas »)
 			local locked = self:ShamanHasTotemItem(element) == false
-			sectors[#sectors + 1] = { element = element, locked = locked, totems = list, fav = list[1] }
+			sectors[#sectors + 1] = { element = element, locked = locked, totems = list, fav = fav or list[1] }
 		end
 	end
 	return sectors
@@ -174,9 +298,13 @@ end
 function ns:ShamanWheelAttributes(sectors, scale)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
+	local db = self:DB()
+	local recall = db.shamanWheelCenter == "recall" and self:ShamanSpellName(ns.SHAMAN_RECALL.spell) or nil
+	if recall and not self:ShamanKnows(ns.SHAMAN_RECALL.spell) then recall = nil end
 	local owner = { sectors = #sectors, dead = w.dead * scale, inner = w.inner * scale,
-		reach = (w.outer + w.margin) * scale, atcursor = true }
-	local button = {}
+		reach = (w.outer + w.margin) * scale, atcursor = db.shamanWheelAtCursor ~= false,
+		center = recall and "recall" or nil }
+	local button = { ["type-recall"] = recall and "spell" or nil, ["spell-recall"] = recall }
 	for q = 1, 4 do
 		local sector = sectors[q]
 		owner["count" .. q] = sector and #sector.totems or nil
@@ -260,14 +388,20 @@ function ns:ShamanWheelRefresh()
 		return false
 	end
 	wheel.pending = nil
-	local on = self:DB().shamanWheel ~= false
+	local db = self:DB()
+	local on = db.shamanWheel ~= false
+	if on then self:ShamanWheelSettle() end
 	local sectors = on and self:ShamanWheelContent() or {}
+	wheel.scale = math.max(0.7, math.min(1.5, (tonumber(db.shamanWheelScale) or 100) / 100))
 	local ownerAttrs, buttonAttrs = self:ShamanWheelAttributes(sectors, wheel.scale)
 	for key, value in pairs(ownerAttrs) do wheel.owner:SetAttribute(key, value) end
 	for q = 1, 4 do
 		if ownerAttrs["count" .. q] == nil then wheel.owner:SetAttribute("count" .. q, nil) end
 		if ownerAttrs["locked" .. q] == nil then wheel.owner:SetAttribute("locked" .. q, nil) end
 	end
+	if ownerAttrs.center == nil then wheel.owner:SetAttribute("center", nil) end
+	wheel.button:SetAttribute("type-recall", buttonAttrs["type-recall"])
+	wheel.button:SetAttribute("spell-recall", buttonAttrs["spell-recall"])
 	for q = 1, 4 do
 		wheel.button:SetAttribute("type-fav" .. q, buttonAttrs["type-fav" .. q])
 		wheel.button:SetAttribute("spell-fav" .. q, buttonAttrs["spell-fav" .. q])
@@ -295,6 +429,68 @@ function ns:ShamanWheelDiagLines(line)
 	line(self, "wheel sectors: " .. (#parts > 0 and table.concat(parts, " ") or "none"))
 end
 
+-- Le totem posé de chaque élément : hors combat, lu (GetTotemInfo) ; en
+-- combat (le jeu le cache), déduit des lancers du joueur et de la durée du
+-- totem. Rend la clé du totem, ou nil.
+local BY_SPELL
+local function SpellIndex()
+	if BY_SPELL then return BY_SPELL end
+	BY_SPELL = {}
+	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do
+		for _, totem in ipairs(ns.SHAMAN_TOTEMS[element]) do
+			for _, id in ipairs(totem.ranks) do BY_SPELL[id] = { element = element, totem = totem } end
+		end
+	end
+	return BY_SPELL
+end
+
+function ns:ShamanTotemCast(unit, _, spellID)
+	if Plain(unit) ~= "player" then return false end
+	local hit = SpellIndex()[Plain(spellID)]
+	if not hit then return false end
+	local now = Plain((pcall(GetTime) and GetTime()) or nil)
+	wheel.placed = wheel.placed or {}
+	wheel.placed[hit.element] = { key = hit.totem.key, at = now, duration = hit.totem.duration }
+	return true
+end
+
+function ns:ShamanPlaced(element)
+	local slot = ns.SHAMAN_TOTEM_SLOTS[element]
+	local info = rawget(_G, "GetTotemInfo")
+	if slot and type(info) == "function" and not InCombat() then
+		local ok, have, name = pcall(info, slot)
+		have, name = Plain(have), Plain(name)
+		if ok and have == false then
+			if wheel.placed then wheel.placed[element] = nil end
+			return nil
+		end
+		if ok and have == true and type(name) == "string" then
+			for _, entry in ipairs(self:ShamanKnownTotems(element)) do
+				local spell = self:ShamanSpellName(entry.rank)
+				if spell and name:sub(1, #spell) == spell then return entry.totem.key end
+			end
+		end
+	end
+	local mark = wheel.placed and wheel.placed[element]
+	if not mark then return nil end
+	local now = Plain((pcall(GetTime) and GetTime()) or nil)
+	if type(now) == "number" and type(mark.at) == "number" and now - mark.at > mark.duration then
+		wheel.placed[element] = nil
+		return nil
+	end
+	return mark.key
+end
+
+-- /r2q roue : la page de réglage
+ns.EXTRA_COMMANDS = ns.EXTRA_COMMANDS or {}
+ns.EXTRA_COMMANDS.roue = function(self)
+	if self.SelectOptionsPage then
+		if self.ToggleOptions and not (self.optionsFrame and self.optionsFrame:IsShown()) then self:ToggleOptions() end
+		self:SelectOptionsPage("classe")
+	end
+end
+ns.EXTRA_COMMANDS.wheel = ns.EXTRA_COMMANDS.roue
+
 -- Les événements : contenu à jour hors combat
 if ns.On and not ns.SHAMAN_TEST then
 	local function Refresh() ns:ShamanWheelRefresh() end
@@ -310,6 +506,7 @@ if ns.On and not ns.SHAMAN_TEST then
 	ns.On("SPELLS_CHANGED", "shaman", Refresh, "shaman:wheel")
 	ns.On("BAG_UPDATE_DELAYED", "shaman", Refresh, "shaman:wheel")
 	ns.On("PLAYER_REGEN_ENABLED", "shaman", function() if wheel.pending then Refresh() end end, "shaman:wheel")
+	ns.On("UNIT_SPELLCAST_SUCCEEDED", "shaman", function(...) ns:ShamanTotemCast(...) end, "shaman:wheel")
 end
 
 if ns.Mark then ns.Mark("ShamanWheel") end

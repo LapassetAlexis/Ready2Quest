@@ -932,7 +932,7 @@ local function BuildTabbedPage(frame, def, placed)
 			rows = tab.rows, modules = tab.modules, list = tab.list, info = tab.info, actions = tab.actions,
 			-- socle 3.5 (navigation par familles) : sections de fonctions, vue d'ensemble
 			sections = tab.sections, dashboard = tab.kind == "dashboard" or nil, columns = tab.columns,
-			phrase = tab.phrase, label = tab.label, preview = tab.preview }
+			phrase = tab.phrase, label = tab.label, preview = tab.preview, build = tab.build }
 		frame.tabDefs[tabDef.id] = tabDef
 		local page = BuildPage(frame, tabDef, placed)
 		page.subText = tab.phrase and (L[tab.phrase] or tab.phrase) or Declared(def.title .. "_SUB")
@@ -1072,6 +1072,14 @@ function BuildPage(frame, def, placed)
 	frame.pageOrder[#frame.pageOrder + 1] = page
 
 	if def.dashboard then BuildDashboard(frame, page, def)
+	-- socle 3.6 : un onglet qui dessine son propre contenu (build(ns, page,
+	-- largeur) -> un cadre, sa hauteur comptée comme un bloc)
+	elseif def.build then
+		local ok, block = pcall(def.build, ns, page, INNER)
+		if not ok then ns:RecordError("options:build " .. tostring(def.id), block) end
+		if ok and type(block) == "table" and block.GetHeight then
+			page.items[#page.items + 1] = { region = block, kind = "block", height = block:GetHeight() }
+		end
 	elseif def.sections then BuildSections(frame, page, def, placed)
 	else Fill(frame, page, def, placed) end
 
@@ -1085,6 +1093,7 @@ end
 -- les modules ont déclaré leurs pages) :
 --   { id, title, sub, icon, power, aliases, dash = { lignes }, tabs = {
 --       { id, label, phrase, kind = "dashboard", columns = { { familles } } }
+--       { id, label, phrase, build = function(ns, page, largeur) -> cadre }
 --       { id, label, phrase, sections = { { id, title, phrase, tag, power,
 --           aliases, rows, modules, list, info, frameButtons, actions } } } } }
 -- Une famille = une entrée de la colonne (icône, libellé, sous-libellé), ses

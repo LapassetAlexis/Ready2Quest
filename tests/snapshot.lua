@@ -1304,6 +1304,57 @@ Snap.scenes["r2q-options-plein"] = function(T)
 		"Ready2Quest : réglages, Sacs & butin > Sac plein & butin (Place au butin coupée : grisée)"
 end
 
+-- 2.2.0 : le chamane (Ma classe › Roue des totems, et la roue en jeu). Le
+-- harnais n'est pas chamane : ses fichiers sont chargés ici avec
+-- ns.SHAMAN_TEST, et un chamane de niveau 30 simulé (Terre, Feu, Eau ; pas
+-- d'objet-totem d'air ; quelques totems pas encore appris)
+local function Shaman(T, ns)
+	local root = rawget(_G, "ADDON_ROOT") or "."
+	local load5 = rawget(_G, "loadstring") or load
+	local known = {}
+	for _, id in ipairs({ 8071, 8154, 8155, 2484, 5730, 6390, 6391, 8075, 8160, 8143, 3599, 6363, 6364, 8181,
+		8190, 8227, 5394, 6375, 8166, 5675, 8184, 36936 }) do known[id] = true end
+	_G.IsPlayerSpell = function(id) return known[id] == true end
+	_G.C_Item = { GetItemCount = function(id) return id == 5178 and 0 or 1 end }
+	local names = { [8155] = "Totem de Peau de pierre", [2484] = "Totem de lien terrestre", [6391] = "Totem de Griffes de pierre",
+		[8160] = "Totem de Force de la Terre", [8143] = "Totem de Séisme", [6364] = "Totem incendiaire",
+		[8190] = "Totem de Magma", [8227] = "Totem Langue de feu", [8181] = "Totem de résistance au Givre",
+		[6375] = "Totem guérisseur", [8166] = "Totem de Purification du poison", [5675] = "Totem Fontaine de mana",
+		[8184] = "Totem de résistance au Feu", [36936] = "Rappel totémique" }
+	_G.C_Spell = { GetSpellName = function(id) return names[id] or ("Totem " .. id) end,
+		GetSpellTexture = function() return "Interface\\Icons\\Spell_Nature_StoneSkinTotem" end }
+	_G.UnitLevel = function() return 30 end
+	ns.SHAMAN_TEST = true
+	for _, file in ipairs({ "ShamanData.lua", "Shaman.lua", "ShamanWheel.lua", "ShamanWheelView.lua", "ShamanOptions.lua" }) do
+		local h = io.open(root .. "/Ready2Quest/" .. file, "rb")
+		local src = h:read("*a")
+		h:close()
+		load5(src, file)("Ready2Quest", ns)
+	end
+	_G.Ready2QuestCharDB = nil
+	ns:ShamanWheelSettle(true)
+end
+
+Snap.scenes["r2q-options-shaman"] = function(T)
+	return Options(T, T.NS, "classe", function(ns) Shaman(T, ns) end),
+		"Ready2Quest : réglages, Ma classe > Roue des totems (chamane niveau 30 simulé ; icônes : une seule image de remplacement)"
+end
+
+Snap.scenes["r2q-shaman-wheel"] = function(T)
+	T.ResetWorld()
+	T.LoadModules()
+	local ns = T.NS
+	Shaman(T, ns)
+	ns.shamanWheel.sectors = ns:ShamanWheelContent()
+	ns.shamanWheel.scale = 1
+	ns.shamanWheel.attrs = ns:ShamanWheelAttributes(ns.shamanWheel.sectors, 1)
+	local canvas = ns:ShamanWheelCanvas(UIParent, "DIALOG")
+	canvas:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+	ns:ShamanWheelPaint(canvas, ns.shamanWheel.sectors, 1)
+	ns:ShamanWheelFocus(canvas, "s2_2", false)
+	return canvas, "Ready2Quest : la roue des totems ouverte (trois éléments), part visée : Feu, deuxième totem"
+end
+
 Snap.scenes["r2q-options-nav"] = function(T)
 	return Options(T, T.NS, "portees"), "Ready2Quest : réglages, Combat > Portées"
 end

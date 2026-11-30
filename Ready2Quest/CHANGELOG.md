@@ -2,11 +2,14 @@
 
 ## 2.2.0 — La roue des totems (bêta)
 
-- **Chamane : la roue des totems.** Tiens la touche, la roue s'ouvre sous le curseur ; vise ; relâche : le totem part, en combat aussi. Un secteur par élément (Terre en haut, puis Feu, Eau, Air dans le sens des aiguilles) ; geste court = le totem favori de l'élément, geste long = le totem visé. Au centre : rien. Trois totems par élément pour commencer, dans l'ordre utile en quête, toujours au rang le plus haut appris ; un élément sans son objet-totem dans les sacs reste grisé.
-- La touche se choisit dans le menu Raccourcis du jeu, section Ready2Quest (Ready2Quest le rappelle une fois tant qu'elle n'est pas choisie).
-- `/r2q diag chamane` : un relevé de ce que le jeu laisse lire (totems posés, arme, bouclier, recharges, mana), refait de lui-même au combat suivant, à capturer pour la suite.
+- **Chamane : la roue des totems.** Tiens la touche, la roue s'ouvre sous le curseur ; vise ; relâche : le totem part, en combat aussi. Un secteur par élément (Terre en haut, puis Feu, Eau, Air dans le sens des aiguilles) ; geste court = le totem favori de l'élément, geste long = le totem visé. **Annuler : relâcher au centre** (écrit au milieu de la roue). Toujours au rang le plus haut appris ; un élément sans son objet-totem dans les sacs reste grisé.
+- **Le dessin** : les deux couronnes tracées, une séparation entre chaque totem et entre les éléments, l'arc de couleur de l'élément, un contour doré sur toute la part visée, un anneau sur le totem déjà posé, et une plaque avec le nom et l'effet du totem en quelques mots.
+- **Ma classe › Roue des totems** (nouvelle entrée de la colonne des réglages, pour le chamane) : l'aperçu de la roue, la touche (Changer, Retirer), ouvrir sous le curseur ou au centre, la taille, « relâcher au centre » (rien, ou le Rappel totémique), l'ajout des nouveaux totems ; dessous, une colonne par élément : case = dans la roue, rond = favori, totems pas encore appris grisés avec leur niveau. Le contenu est gardé par personnage. `/r2q roue` ouvre la page.
+- **Nouveau totem appris** : il entre seul dans la roue tant que son élément en a moins de trois (réglage), sinon une ligne le propose.
+- La touche se choisit aussi dans le menu Raccourcis du jeu, section Ready2Quest.
+- `/r2q diag chamane` : un relevé de ce que le jeu laisse lire (totems posés, arme, bouclier, recharges, mana), refait de lui-même au combat suivant.
 
-*English:* Shaman totem wheel: hold the key, aim, release; one sector per element, short move for the element's favourite, long move for the aimed totem, works in combat. Pick the key in Key Bindings, Ready2Quest section. `/r2q diag chamane` reports what the game lets an addon read.
+*English:* Shaman totem wheel: hold the key, aim, release (release at the centre to cancel); one sector per element, short move for the element's favourite, long move for the aimed totem, works in combat. New My class › Totem wheel settings page (key, size, centre action, totems per element, favourite), per character; `/r2q roue`. `/r2q diag chamane` reports what the game lets an addon read.
 
 ## 2.1.0 — Mot de l'ombre : Mort sans retour
 

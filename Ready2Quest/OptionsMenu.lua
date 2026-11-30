@@ -15,7 +15,8 @@
 --
 -- Règles : aucune entrée de plus dans la colonne (un futur module devient
 -- une section ou un onglet d'une famille, cinq onglets au plus) ; aucun
--- réglage nouveau, seulement leur place.
+-- réglage nouveau, seulement leur place. 2.2.0 : seule exception, « Ma
+-- classe », pour la classe qui a son aide (maquette validée le 2026-12-01).
 local ADDON, ns = ...
 local L = ns.L
 
@@ -235,7 +236,7 @@ end
 -- ---------------------------------------------------------------------------
 local function Families()
 	local I = ns.OPTION_ICONS
-	return {
+	local list = {
 		{
 			id = "home", title = "OPT_FAM_HOME", heading = "Ready2Quest", sub = "OPT_FAM_HOME_SUB", icon = I.home,
 			power = "enabled", powerLabel = "OPT_FAM_HOME_POWER",
@@ -380,6 +381,13 @@ local function Families()
 			},
 		},
 	}
+	-- 2.2.0 : « Ma classe », pour une classe qui a son aide (chamane : la roue
+	-- des totems, ShamanOptions.lua) ; absente pour les autres classes
+	if ns.ClassFamily then
+		local ok, family = pcall(ns.ClassFamily, ns)
+		if ok and type(family) == "table" then list[#list + 1] = family end
+	end
+	return list
 end
 ns.OPTION_FAMILIES = Families
 

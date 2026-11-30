@@ -13,6 +13,7 @@
 ## X-Website: https://github.com/LapassetAlexis/Ready2Quest
 ## X-Curse-Project-ID: 1783234
 ## X-Wago-ID: aNer0g62
+## SavedVariablesPerCharacter: Ready2QuestCharDB
 ## SavedVariables: Ready2QuestDB, Ready2QuestCombatDB, Ready2QuestCombat_SpellDamageInfoDB, Ready2QuestCombat_DoTInfoDB
 ## X-Category: Utility
 ## IconTexture: Interface\AddOns\Ready2Quest\Textures\logo_petit
@@ -143,5 +144,6 @@ ShamanData.lua
 Shaman.lua
 ShamanWheel.lua
 ShamanWheelView.lua
+ShamanOptions.lua
 OptionsMenu.lua
 Locales_es.lua

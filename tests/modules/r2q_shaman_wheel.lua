@@ -17,7 +17,8 @@ end
 
 local SAVED = {}
 for _, k in ipairs({ "IsPlayerSpell", "C_Item", "GetItemCount", "C_Spell", "InCombatLockdown", "issecretvalue",
-	"GetTotemInfo", "GetTotemTimeLeft", "C_Secrets", "GetBindingKey", "SecureHandlerWrapScript" }) do
+	"GetTotemInfo", "GetTotemTimeLeft", "C_Secrets", "GetBindingKey", "SecureHandlerWrapScript", "Ready2QuestCharDB",
+	"GetTime", "UnitLevel", "SetBinding", "GetBindingAction", "SaveBindings", "IsShiftKeyDown", "IsAltKeyDown", "IsControlKeyDown" }) do
 	SAVED[k] = rawget(_G, k)
 end
 
@@ -31,7 +32,7 @@ _G.C_Spell = {
 _G.InCombatLockdown = function() return inCombat end
 
 NS.SHAMAN_TEST = true
-for _, file in ipairs({ "ShamanData.lua", "Shaman.lua", "ShamanWheel.lua", "ShamanWheelView.lua" }) do
+for _, file in ipairs({ "ShamanData.lua", "Shaman.lua", "ShamanWheel.lua", "ShamanWheelView.lua", "ShamanOptions.lua" }) do
 	local chunk, err = load5(ReadFile("Ready2Quest/" .. file), file)
 	assert(chunk, err)
 	chunk("Ready2Quest", NS)
@@ -143,6 +144,8 @@ do
 	known = { [8071] = true, [8154] = true, [8075] = true, [2484] = true, [8143] = true, [5730] = true,
 		[3599] = true, [8512] = true }
 	items = { [5175] = 1, [5176] = 1, [5177] = 0, [5178] = 0 }
+	_G.Ready2QuestCharDB = nil
+	local said = NS:ShamanWheelSettle(true)
 	local sectors = NS:ShamanWheelContent()
 	local earth, fire, air = sectors[1], sectors[2], sectors[3]
 	Check("[ROUE] contenu : éléments connus seulement, trois par élément dans l'ordre d'utilité, favori = le premier, rang le plus haut",
@@ -170,7 +173,79 @@ do
 	Check("[ROUE] places des icônes : favori au milieu de la couronne intérieure, parts au milieu de leur arc",
 		#places == 3 + 3 + 1 + 1 and fav1.part == "fav1" and fav1.angle == 0 and fav1.radius == 58
 		and s12.part == "s1_2" and s12.angle == 0 and s12.radius == 119)
+	Check("[ROUE] premier réglage : contenu par défaut sans rien dire", #said == 0)
+
+	-- un nouveau totem : entre seul sous trois, proposé au-delà, jamais si le réglage est coupé
+	known[3599] = nil
+	known[6363] = nil
+	local cfg = NS:ShamanWheelConfig()
+	known[8190] = true                         -- Magma (Feu : 1 -> 2)
+	local s1 = NS:ShamanWheelSettle(true)
+	known[8227] = true                         -- Langue de feu (Feu : 2 -> 3)
+	local s2 = NS:ShamanWheelSettle(true)
+	known[8181] = true                         -- Résistance au Givre : Feu en a trois
+	local s3 = NS:ShamanWheelSettle(true)
+	NS:DB().shamanWheelAutoAdd = false
+	known[5394] = true                         -- Guérisseur (Eau, jamais réglée : défaut)
+	known[8166] = true
+	local s4 = NS:ShamanWheelSettle(true)
+	known[8170] = true                         -- Purification des maladies : réglage coupé
+	local s5 = NS:ShamanWheelSettle(true)
+	NS:DB().shamanWheelAutoAdd = nil
+	Check("[ROUE] nouveau totem : entre seul sous trois, proposé au-delà, élément neuf = défaut, réglage coupé = proposé",
+		cfg.on.fire.magma and cfg.on.fire.flametongue and not cfg.on.fire.frostres and #s1 == 1 and #s2 == 1
+		and #s3 == 1 and s3[1]:find("/r2q roue", 1, true) ~= nil and cfg.on.water.healing and cfg.on.water.poison
+		and #s4 == 0 and not cfg.on.water.disease and #s5 == 1, table.concat(s3, "|"))
+	-- la page : décocher le favori fait passer le suivant ; le rond choisit le favori
+	NS:ShamanWheelToggle("earth", "strength")
+	local favAfter = cfg.fav.earth
+	NS:ShamanWheelToggle("earth", "earthbind", true)
+	Check("[ROUE] page : décocher le favori, le suivant le devient ; le rond choisit le favori (et coche)",
+		favAfter == "stoneskin" and cfg.fav.earth == "earthbind" and not cfg.on.earth.strength)
+	NS:ShamanWheelToggle("earth", "strength")
+	local content = NS:ShamanWheelContent()
+	Check("[ROUE] contenu réglé : ordre d'utilité gardé, favori choisi", content[1].totems[1].key == "strength"
+		and content[1].fav.key == "earthbind")
+
+	-- relâcher au centre : le Rappel totémique (connu)
+	NS:DB().shamanWheelCenter = "recall"
+	local o1 = NS:ShamanWheelAttributes(content, 1)
+	known[36936] = true
+	local o2, b2 = NS:ShamanWheelAttributes(content, 1)
+	NS:DB().shamanWheelCenter = nil
+	local reader = NS.ShamanWheelAttrReader(o2)
+	Check("[ROUE] relâcher au centre : rien, ou le Rappel totémique s'il est appris",
+		o1.center == nil and o2.center == "recall" and b2["spell-recall"] == "Totem 36936"
+		and NS.ShamanWheelPick(0, 10, reader) == "recall" and NS.ShamanWheelPick(0, 10, NS.ShamanWheelAttrReader(o1)) == false)
+
+	-- le totem déjà posé : déduit des lancers en combat, puis passé sa durée
+	local now = 100
+	_G.GetTime = function() return now end
+	inCombat = true
+	local cast = NS:ShamanTotemCast("player", "x", 8154)
+	local posed = NS:ShamanPlaced("earth")
+	now = 100 + 301
+	local gone = NS:ShamanPlaced("earth")
+	inCombat = false
+	Check("[ROUE] totem déjà posé : en combat d'après le lancer, oublié après sa durée", cast and posed == "stoneskin" and gone == nil)
+
+	-- la plaque : nom, élément, effet en quelques mots
+	local name, sub = NS:ShamanWheelPlateText({ element = "earth", fav = true, totem = { key = "stoneskin", name = "Totem X" } })
+	Check("[ROUE] plaque : nom, élément, effet, favori", name == "Totem X" and sub:find("Terre", 1, true) == 1
+		and sub:find(NS.L.SHAMAN_FX_stoneskin, 1, true) ~= nil and sub:find(NS.L.SHAMAN_WHEEL_FAV, 1, true) ~= nil)
+	local missing = {}
+	for _, element in ipairs(NS.SHAMAN_ELEMENTS) do
+		for _, totem in ipairs(NS.SHAMAN_TOTEMS[element]) do
+			if NS.L["SHAMAN_FX_" .. totem.key] == "SHAMAN_FX_" .. totem.key or not NS.STRINGS_TABLES.es["SHAMAN_FX_" .. totem.key] then
+				missing[#missing + 1] = totem.key
+			end
+		end
+	end
+	Check("[ROUE] chaque totem a son effet en quelques mots, en français, anglais et espagnol", #missing == 0,
+		table.concat(missing, ","))
+
 	known = {}
+	_G.Ready2QuestCharDB = nil
 	Check("[ROUE] aucun totem appris : aucun secteur", #NS:ShamanWheelContent() == 0)
 end
 
@@ -207,6 +282,7 @@ do
 		and wrapped.pre == NS.SHAMAN_WHEEL_SNIPPET and NS.SHAMAN_WHEEL_BINDING == "CLICK Ready2QuestTotemWheel:LeftButton")
 	known = { [8071] = true }
 	items = { [5175] = 1 }
+	_G.Ready2QuestCharDB = nil
 	inCombat = true
 	local inFight = NS:ShamanWheelRefresh()
 	local untouched = owner.attrs.sectors == nil and wheel.pending == true
@@ -277,6 +353,70 @@ do
 	NS:HandleCommand("diag chamane")
 	NS.ShamanDiag, NS.ShamanProbeArm = savedDiag, savedArm
 	Check("[CHAMANE] /r2q diag chamane lance la sonde", probed == true)
+end
+
+-- ---------------------------------------------------------------------------
+-- 5. La page Ma classe › Roue des totems
+-- ---------------------------------------------------------------------------
+do
+	Say("-- chamane : la page de réglage")
+	known = { [8071] = true, [2484] = true, [5730] = true }
+	items = { [5175] = 1 }
+	_G.C_Spell = { GetSpellName = function(id) return "Totem " .. id end, GetSpellTexture = function(id) return 1000 + id end }
+	_G.C_Item = { GetItemCount = function(id) return items[id] end }
+	_G.UnitLevel = function() return 9 end
+	_G.Ready2QuestCharDB = nil
+	NS:ShamanWheelSettle(true)
+	local family = NS:ClassFamily()
+	local page = CreateFrame("Frame", nil, UIParent)
+	local ok, block = pcall(family.tabs[1].build, NS, page, 700)
+	Check("[ROUE] page : famille « Ma classe » (interrupteur de la roue, onglet construit), le bloc tient sans défiler (moins de 470 de haut)",
+		ok and family.id == "classe" and family.power == "shamanWheel" and type(block) == "table"
+		and block:GetHeight() <= 470 and block:GetWidth() == 700, tostring(ok and block:GetHeight() or block))
+	if ok and type(block) == "table" then
+		local earth = block.columns[1]
+		local rows = earth.rows
+		-- ordre d'utilité : Force de la Terre (niveau 10, pas apprise), Peau de pierre, Lien terrestre, Séisme, Griffes
+		Check("[ROUE] page : un totem pas appris est grisé avec son niveau, sans case ; les appris ont case et rond ; compte 3 / 3",
+			rows[1].known == false and rows[1].level:IsShown() and not rows[1].box:IsShown()
+			and rows[2].known and rows[2].box:IsShown() and rows[2].box.fill:IsShown() and earth.count:GetText() == "3 / 3"
+			and rows[1].level:GetText() == "niv. 10")
+		rows[3].box:GetScript("OnClick")(rows[3].box)
+		local cfg = NS:ShamanWheelConfig()
+		local unticked = not cfg.on.earth.earthbind and earth.count:GetText() == "2 / 3"
+		rows[5].fav:GetScript("OnClick")(rows[5].fav)
+		Check("[ROUE] page : la case retire de la roue, le rond choisit le favori ; la page et l'aperçu suivent",
+			unticked and cfg.fav.earth == "stoneclaw" and block.preview.attrs and block.preview.attrs.sectors == 1,
+			tostring(unticked) .. " " .. tostring(cfg.fav.earth) .. " " .. tostring(block.preview.attrs and block.preview.attrs.sectors)
+			.. " " .. tostring(earth.count:GetText()))
+		local fire = block.columns[2]
+		known[3599] = true
+		items[5176] = 0
+		NS:ShamanWheelSettle(true)
+		NS:ShamanWheelOptionsPaint()
+		Check("[ROUE] page : objet-totem manquant nommé sous son élément", fire.note:GetText():find("10", 1, true) ~= nil)
+	end
+	-- la touche : déjà prise, il faut rappuyer ; Échap annule ; libre, posée
+	local bound = {}
+	_G.GetBindingAction = function(key) return key == "Z" and "MOVEFORWARD" or "" end
+	_G.SetBinding = function(key, action) bound[key] = action; return true end
+	_G.SaveBindings = function() end
+	_G.GetBindingKey = function() return nil end
+	_G.IsShiftKeyDown, _G.IsAltKeyDown, _G.IsControlKeyDown = function() return false end, function() return false end, function() return false end
+	local state = {}
+	local r1 = NS:ShamanWheelCaptureKey(state, "Z")
+	local r2 = NS:ShamanWheelCaptureKey(state, "Z")
+	local r3 = NS:ShamanWheelCaptureKey({}, "ESCAPE")
+	local r4 = NS:ShamanWheelCaptureKey({}, "LSHIFT")
+	local r5 = NS:ShamanWheelCaptureKey({}, "G")
+	Check("[ROUE] touche : déjà prise, rappuyer remplace ; Échap annule ; un modificateur seul attend ; libre, posée",
+		r1 == "taken" and r2 == true and bound.Z == NS.SHAMAN_WHEEL_BINDING and r3 == "cancel" and r4 == "wait"
+		and r5 == true and bound.G == NS.SHAMAN_WHEEL_BINDING)
+	inCombat = true
+	local refused = NS:ShamanWheelCaptureKey({}, "H")
+	inCombat = false
+	Check("[ROUE] touche : jamais en combat", refused == false and bound.H == nil)
+	NS.shamanWheelBlock = nil
 end
 
 for k, v in pairs(SAVED) do _G[k] = v end
