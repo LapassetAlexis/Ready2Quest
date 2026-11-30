@@ -356,6 +356,38 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- 4b. L'habit du jeu (atlas du client) et son repli au trait
+-- ---------------------------------------------------------------------------
+do
+	Say("-- chamane : la roue, images du jeu")
+	local savedTex = rawget(_G, "C_Texture")
+	local sectors = { { element = "earth", totems = { { key = "a", name = "A" }, { key = "b", name = "B" }, { key = "c", name = "C" } } },
+		{ element = "fire", totems = { { key = "d", name = "D" } } } }
+	sectors[1].fav, sectors[2].fav = sectors[1].totems[1], sectors[2].totems[1]
+	_G.C_Texture = { GetAtlasInfo = function() return { width = 1 } end }
+	local canvas = NS:ShamanWheelCanvas(UIParent)
+	NS:ShamanWheelPaint(canvas, sectors, 1)
+	local ring = canvas.art.ring
+	NS:ShamanWheelFocus(canvas, "s1_2", false)
+	local wedge, pointer = canvas.art.wedge, canvas.art.pointer
+	-- la part s1_2 (Terre, deuxième de trois) : milieu à 0° (haut) -> rotation de +90°
+	local okArt = canvas.hasArt and ring and ring.atlas == "specdial_outer_titanlinering" and not canvas.disc:IsShown()
+		and wedge and wedge:IsShown() and math.abs((wedge.rotation or 0) - math.rad(90)) < 1e-6
+		and pointer and pointer:IsShown() and (canvas.lines.focus == nil or canvas.lines.focus.used == 0)
+	_G.C_Texture = nil
+	local plain = NS:ShamanWheelCanvas(UIParent)
+	NS:ShamanWheelPaint(plain, sectors, 1)
+	NS:ShamanWheelFocus(plain, "s1_2", false)
+	_G.C_Texture = savedTex
+	Check("[ROUE] habit du jeu : fond, anneaux et part visée (coin lumineux tourné, flèche) par atlas du client ; sans atlas : le dessin au trait",
+		okArt and not plain.hasArt and plain.lines.focus and plain.lines.focus.used > 0,
+		table.concat({ tostring(canvas.hasArt), tostring(ring and ring.atlas), tostring(canvas.disc:IsShown()),
+			tostring(wedge and wedge:IsShown()), tostring(pointer and pointer:IsShown()),
+			tostring(canvas.lines.focus and canvas.lines.focus.used), tostring(plain.hasArt), tostring(plain.disc:IsShown()),
+			tostring(plain.lines.focus and plain.lines.focus.used) }, " "))
+end
+
+-- ---------------------------------------------------------------------------
 -- 5. La page Ma classe › Roue des totems
 -- ---------------------------------------------------------------------------
 do

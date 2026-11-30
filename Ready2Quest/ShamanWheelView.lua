@@ -50,6 +50,18 @@ function ns:ShamanWheelLayout(sectors, scale)
 	return places
 end
 
+-- Les images de roue du client Forever (UiTextureAtlasMember, build
+-- 1.60.1.70753) : le fond et la part choisie de la roue radiale du jeu, les
+-- anneaux dorés du cadran des spécialisations de métier
+ns.SHAMAN_WHEEL_ART = {
+	bg      = "radial_wheel_bg",                    -- fond rond ombré
+	inner   = "radial_wheel_barbg_cooldown",        -- limite des couronnes
+	ring    = "specdial_outer_titanlinering",       -- bord doré ciselé
+	hub     = "specdial_center_outerring",          -- petit anneau du centre
+	wedge   = "radial_wheel_select_wedge_count_4",  -- la part visée (un quart : resserré)
+	pointer = "radial_wheel_select_pointer",        -- la flèche au bord
+}
+
 -- un faux « owner » qui lit les attributs posés (pour la géométrie hors code sécurisé)
 local function AttrReader(attrs)
 	return { GetAttribute = function(_, key) return attrs and attrs[key] end }
@@ -102,6 +114,28 @@ function ns:ShamanWheelCanvas(parent, strata)
 		end)
 	end
 	frame.lines, frame.icons = {}, {}
+	-- 2.2.0 bêta 3 : l'habit du jeu (atlas du client, par leur nom ; rien
+	-- d'embarqué) ; un atlas absent : le dessin au trait reste
+	local art = ns.SHAMAN_WHEEL_ART
+	frame.art = {}
+	local function Art(key, layer, sub)
+		local tex = frame:CreateTexture(nil, layer, nil, sub)
+		local ok = Theme.HasAtlas and Theme.HasAtlas(art[key]) and pcall(tex.SetAtlas, tex, art[key])
+		if not ok then tex:Hide(); return nil end
+		tex:SetPoint("CENTER", frame, "CENTER", 0, 0)
+		frame.art[key] = tex
+		return tex
+	end
+	Art("bg", "BACKGROUND", -2)
+	Art("inner", "BORDER", 1)
+	Art("ring", "ARTWORK", 2)
+	Art("hub", "ARTWORK", 2)
+	Art("wedge", "ARTWORK", 1)
+	Art("pointer", "OVERLAY", 2)
+	frame.hasArt = frame.art.bg ~= nil and frame.art.ring ~= nil
+	if frame.art.wedge then frame.art.wedge:Hide() end
+	if frame.art.pointer then frame.art.pointer:Hide() end
+	if frame.hasArt then frame.disc:Hide() end
 	local plate = CreateFrame("Frame", nil, frame)
 	plate:SetSize(220, 44)
 	plate.bg = plate:CreateTexture(nil, "BACKGROUND")
@@ -198,27 +232,43 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 	Clear(frame, "focus")
 	local count = #sectors
 	local rDead, rIn, rOut = w.dead * scale, w.inner * scale, w.outer * scale
-	-- les trois cercles : moyeu, limite des couronnes, bord
-	Arc(frame, "base", rDead, 0, 360, Theme.EDGE, 0.9)
-	Arc(frame, "base", rIn, 0, 360, Theme.EDGE, 0.9)
-	Arc(frame, "base", rOut, 0, 360, Theme.EDGE, 0.9)
+	local art = frame.hasArt and frame.art or nil
+	if art then
+		local function Size(tex, d) if tex then tex:SetSize(d, d) end end
+		Size(art.bg, 2 * rOut * 1.3)
+		Size(art.ring, 2 * rOut + 16 * scale)
+		Size(art.inner, 2 * rIn + 12 * scale)
+		Size(art.hub, 2 * rDead + 12 * scale)
+	else
+		-- les trois cercles : moyeu, limite des couronnes, bord
+		Arc(frame, "base", rDead, 0, 360, Theme.EDGE, 0.9)
+		Arc(frame, "base", rIn, 0, 360, Theme.EDGE, 0.9)
+		Arc(frame, "base", rOut, 0, 360, Theme.EDGE, 0.9)
+	end
+	local sepMain, sepPart = art and Theme.GOLD_SOFT or Theme.EDGE, art and Theme.GOLD_SOFT or Theme.EDGE_SOFT
+	local sepMainA, sepPartA = art and 0.55 or 1, art and 0.3 or 1
 	if count > 0 then
 		local span = 360 / count
 		for q, sector in ipairs(sectors) do
 			local center = (q - 1) * span
 			local a1, a2 = center - span / 2, center + span / 2
-			-- l'arc de l'élément, au bord
-			local tone = Theme.ELEMENT and Theme.ELEMENT[sector.element] or Theme.TEXT
-			Arc(frame, "base", rOut - 2 * scale, a1 + (count > 1 and 1.5 or 0), a2 - (count > 1 and 1.5 or 0), tone,
-				sector.locked and 0.35 or 0.95, 3 * scale)
+			-- l'arc de l'élément, au bord (sans l'habit du jeu : la couleur est
+			-- alors seulement sous les icônes)
+			if not art then
+				local tone = Theme.ELEMENT and Theme.ELEMENT[sector.element] or Theme.TEXT
+				Arc(frame, "base", rOut - 2 * scale, a1 + (count > 1 and 1.5 or 0), a2 - (count > 1 and 1.5 or 0), tone,
+					sector.locked and 0.35 or 0.95, 3 * scale)
+			end
 			-- la séparation des éléments (deux couronnes)
-			if count > 1 then Radial(frame, "base", a1, rDead, rOut, Theme.EDGE, 1, 1.5) end
+			if count > 1 then Radial(frame, "base", a1, rDead + (art and 6 or 0) * scale, rOut - (art and 6 or 0) * scale, sepMain, sepMainA, 1.5) end
 			-- les séparations des totems (couronne extérieure)
 			local k = #sector.totems
 			if k > 1 then
 				for n = 1, k do
 					local b1 = count == 1 and ((n - 1) * 360 / k - 180 / k) or (a1 + (n - 1) * span / k)
-					if count == 1 or n > 1 then Radial(frame, "base", b1, rIn, rOut, Theme.EDGE_SOFT, 1, 1) end
+					if count == 1 or n > 1 then
+						Radial(frame, "base", b1, rIn + (art and 6 or 0) * scale, rOut - (art and 7 or 0) * scale, sepPart, sepPartA, 1)
+					end
 				end
 			end
 		end
@@ -267,13 +317,37 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 	plate:ClearAllPoints()
 	if plateUp then plate:SetPoint("BOTTOM", frame, "TOP", 0, 6) else plate:SetPoint("TOP", frame, "BOTTOM", 0, -6) end
 	Clear(frame, "focus")
+	if frame.art and frame.art.wedge then frame.art.wedge:Hide() end
+	if frame.art and frame.art.pointer then frame.art.pointer:Hide() end
 	if not found then
 		frame.focus:Hide()
 		plate:Hide()
 		return
 	end
 	local p = found.place
-	if p.a1 then
+	local wedge, pointer = frame.hasArt and frame.art.wedge, frame.hasArt and frame.art.pointer
+	if wedge and p.a1 then
+		-- le coin pointe vers la droite, sa pointe au bord gauche : posé au
+		-- milieu du rayon visé, tourné vers la part (0 = haut, sens horaire)
+		local scale = frame.scaleUsed or 1
+		local mid, width = (p.a1 + p.a2) / 2, math.min(p.a2 - p.a1, 150)
+		local length = p.r2 + 4 * scale
+		local height = math.max(24 * scale, length * 2 * math.tan(math.rad(width / 2)) * 0.84)
+		local cx, cy = Polar(length / 2, mid)
+		wedge:ClearAllPoints()
+		wedge:SetPoint("CENTER", frame, "CENTER", cx, cy)
+		wedge:SetSize(length, height)
+		if wedge.SetRotation then wedge:SetRotation(-math.rad(mid - 90)) end
+		wedge:Show()
+		if pointer then
+			local px, py = Polar(ns.SHAMAN_WHEEL.outer * scale + 8 * scale, mid)
+			pointer:ClearAllPoints()
+			pointer:SetPoint("CENTER", frame, "CENTER", px, py)
+			pointer:SetSize(40 * scale, 40 * scale)
+			if pointer.SetRotation then pointer:SetRotation(-math.rad(mid - 90)) end
+			pointer:Show()
+		end
+	elseif p.a1 then
 		local gold = Theme.GOLD_LIGHT
 		Arc(frame, "focus", p.r1, p.a1, p.a2, gold, 1, 2, "OVERLAY")
 		Arc(frame, "focus", p.r2, p.a1, p.a2, gold, 1, 2, "OVERLAY")
