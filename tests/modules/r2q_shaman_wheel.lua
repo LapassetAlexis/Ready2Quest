@@ -46,17 +46,24 @@ end
 local W, H = 1000, 800
 local function Owner(attrs)
 	local o = { attrs = attrs, mx = 0.5, my = 0.5 }
+	-- bêta 6 : le cadre plein écran du clic droit (montré pendant l'ouverture)
+	o.catcher = { shown = false }
+	function o.catcher:Show() self.shown = true end
+	function o.catcher:Hide() self.shown = false end
 	function o:GetAttribute(k) return self.attrs[k] end
 	function o:GetWidth() return W end
 	function o:GetHeight() return H end
 	function o:GetMousePosition() return self.mx, self.my end
+	function o:GetFrameRef(name) return name == "cancel" and self.catcher or nil end
 	return o
 end
 local function Button()
-	local b = { attrs = {}, calls = {} }
+	local b = { attrs = {}, calls = {}, bindings = {} }
 	function b:SetAttribute(k, v) self.attrs[k] = v end
 	function b:GetAttribute(k) return self.attrs[k] end
 	function b:CallMethod(name, ...) self.calls[#self.calls + 1] = name end
+	function b:SetBindingClick(_, key, _, which) self.bindings[key] = which end
+	function b:ClearBindings() self.bindings = {} end
 	return b
 end
 local snippet = assert(load5("local self, button, down, owner = ...\n" .. NS.SHAMAN_WHEEL_SNIPPET, "snippet"))
@@ -133,6 +140,56 @@ do
 	local centered = Attrs(4, { 3, 3, 3, 3 }, { atcursor = false })
 	local _, _, _, cx2, cy2 = Gesture(centered, 0.2, 0.3, 0, 58)
 	Check("[ROUE] réglé au centre de l'écran : la roue s'ouvre au milieu", cx2 == 0.5 and cy2 == 0.5)
+
+	-- bêta 6 : annuler sans viser
+	local attrs6 = Attrs(4, { 3, 3, 3, 3 }, { still = 8, far = 200 })
+	-- Échap : la surcharge posée à l'appui clique le bouton sous le nom « cancel »
+	local owner, button = Owner(attrs6), Button()
+	snippet(button, "LeftButton", true, owner)
+	local bound = button.bindings.ESCAPE == "cancel" and owner.catcher.shown
+	snippet(button, "cancel", true, owner)
+	local escHidden = not owner.catcher.shown and button.attrs.cancelled == true
+	snippet(button, "cancel", false, owner)
+	owner.mx, owner.my = 0.5, 0.5 + 119 / H
+	local afterEsc = snippet(button, "LeftButton", false, owner)
+	Check("[ROUE] Échap : posé à l'appui, annule (le cadre du clic droit se cache), rien ne part au relâchement, liaisons vidées",
+		bound and escHidden and afterEsc == false and next(button.bindings) == nil and button.attrs.cancelled == nil
+		and button.calls[2] == "WheelCancelled")
+	-- clic droit : le cadre plein écran pose « cancelled » sur le bouton
+	owner, button = Owner(attrs6), Button()
+	snippet(button, "LeftButton", true, owner)
+	button.attrs.cancelled = true
+	owner.mx, owner.my = 0.5, 0.5 + 119 / H
+	local afterRight = snippet(button, "LeftButton", false, owner)
+	Check("[ROUE] clic droit : annulé, rien ne part ; le cadre se cache au relâchement", afterRight == false
+		and not owner.catcher.shown)
+	-- pas bougé : roue ramenée dans l'écran (coin), relâcher sans bouger ne lance rien
+	owner, button = Owner(attrs6), Button()
+	owner.mx, owner.my = 0.01, 0.99
+	snippet(button, "LeftButton", true, owner)
+	local still = snippet(button, "LeftButton", false, owner)
+	owner.mx, owner.my = 0.01 + 3 / W, 0.99
+	snippet(button, "LeftButton", true, owner)
+	owner.mx = 0.01 + 40 / W
+	local moved = snippet(button, "LeftButton", false, owner)
+	-- au centre, avec le Rappel : relâcher sans bouger le lance
+	local recallAttrs = Attrs(4, { 3, 3, 3, 3 }, { still = 8, center = "recall" })
+	local _, recall = Gesture(recallAttrs, 0.5, 0.5, 0, 0)
+	Check("[ROUE] pas bougé de 8 points : rien ne part (roue ramenée dans un coin) ; bougé : la part visée ; au centre, le Rappel part",
+		still == false and moved ~= false and recall == "recall", tostring(still) .. " " .. tostring(moved))
+	-- trop loin : au-delà de « far », rien ; en deçà, la part
+	local _, farOut = Gesture(attrs6, 0.5, 0.5, 0, 250)
+	local _, farIn = Gesture(attrs6, 0.5, 0.5, 0, 150)
+	local _, noFar = Gesture(Attrs(4, { 3, 3, 3, 3 }), 0.5, 0.5, 0, 400)
+	Check("[ROUE] trop loin de la roue (réglage) : rien ne part ; en deçà, la part ; sans réglage, seule la direction compte",
+		farOut == false and farIn == "s1_2" and noFar == "s1_2", tostring(farOut) .. " " .. tostring(farIn))
+	-- l'affichage montre « Annuler » dans ces zones
+	local reader = attrs6
+	local p1, z1 = NS:ShamanWheelPartAt(0, 250, reader, 0, 250)
+	local p2, z2 = NS:ShamanWheelPartAt(0, 119, reader, 2, 2)
+	local p3 = NS:ShamanWheelPartAt(0, 119, reader, 0, 119)
+	Check("[ROUE] affichage : trop loin ou pas bougé = « Annuler » (zone d'annulation) ; sinon la part",
+		p1 == "center" and z1 == true and p2 == "center" and z2 == true and p3 == "s1_2")
 end
 
 -- ---------------------------------------------------------------------------
@@ -286,8 +343,18 @@ do
 		made[#made + 1] = f
 		return f
 	end
+	local refs = {}
+	local savedRef = rawget(_G, "SecureHandlerSetFrameRef")
+	_G.SecureHandlerSetFrameRef = function(frame, name, target) refs[#refs + 1] = { frame, name, target } end
 	local w = NS:ShamanWheelBuild()
+	_G.SecureHandlerSetFrameRef = savedRef
 	_G.CreateFrame = savedCreate
+	local catcher = w and w.catcher
+	Check("[ROUE] bêta 6 : un cadre plein écran prend le clic droit (bouton droit seul, caché au repos), relié au bouton et au cadre d'en-tête",
+		catcher and catcher.template == "SecureHandlerClickTemplate" and catcher.clicks[1] == "RightButtonDown"
+		and not catcher:IsShown() and type(catcher.attrs._onclick) == "string"
+		and catcher.attrs._onclick:find("cancelled", 1, true) ~= nil and #refs == 2 and refs[1][2] == "wheel"
+		and refs[2][2] == "cancel")
 	local button, owner = w and w.button, w and w.owner
 	Check("[ROUE] un bouton sécurisé nommé (raccourci CLICK), appui et relâchement, action au relâchement ; l'extrait enveloppe son clic",
 		button and button.template == "SecureActionButtonTemplate" and owner.template == "SecureHandlerBaseTemplate"

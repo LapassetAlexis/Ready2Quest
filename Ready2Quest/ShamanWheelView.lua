@@ -475,9 +475,12 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 	end
 	if center then
 		if art and art.close then art.close:Show() end
-		plate.name:SetText(frame.recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
-		plate.sub:SetText("")
-		plate:SetWidth(160)
+		-- le Rappel au centre ; ailleurs (pas bougé, trop loin) : « Annuler »
+		local recall = part == "recall" or (part == "center" and frame.recall and not frame.cancelZone)
+		plate.name:SetText(recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
+		plate.sub:SetText(recall and L.SHAMAN_WHEEL_RECALL_HELP or L.SHAMAN_WHEEL_CANCEL_HELP)
+		plate.sub:SetTextColor(Color(Theme.MUTED_LIGHT))
+		plate:SetWidth(math.max(160, (plate.sub:GetStringWidth() or 0) + 20))
 		plate:Show()
 		return
 	end
@@ -515,14 +518,20 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 	plate:Show()
 end
 
--- La part visée à (dx, dy) du centre : celle de l'extrait sécurisé, ou
--- "center" dans le moyeu
-function ns:ShamanWheelPartAt(dx, dy, attrs)
-	local part = ns.ShamanWheelPick(dx, dy, AttrReader(attrs))
-	if part then return part end
-	local dead = attrs and attrs.dead or 0
-	if (attrs and (attrs.sectors or 0) > 0) and math.sqrt(dx * dx + dy * dy) < dead then return "center" end
-	return nil
+-- La part visée à (dx, dy) du centre (sx, sy : depuis le point d'appui) :
+-- celle de l'extrait sécurisé, ou "center" quand le relâchement n'en
+-- lancerait aucune (le moyeu, pas bougé, trop loin). Rend aussi true quand
+-- c'est une zone d'annulation hors du moyeu.
+function ns:ShamanWheelPartAt(dx, dy, attrs, sx, sy)
+	local part = ns.ShamanWheelPick(dx, dy, AttrReader(attrs), sx, sy)
+	if part then return part, false end
+	if not (attrs and (attrs.sectors or 0) > 0) then return nil, false end
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist < (attrs.dead or 0) then return "center", false end
+	local still = attrs.still or 0
+	if sx and (sx * sx + sy * sy) < still * still then return "center", true end
+	if (attrs.far or 0) > 0 and dist > attrs.far then return "center", true end
+	return nil, false
 end
 
 -- ---------------------------------------------------------------------------
@@ -530,8 +539,9 @@ end
 -- ---------------------------------------------------------------------------
 local view
 
--- Ouvre la roue au point (x, y), en fractions de l'écran
-function ns:ShamanWheelOpen(x, y)
+-- Ouvre la roue au point (x, y), en fractions de l'écran ; (px, py) : le
+-- curseur à l'appui (la roue peut avoir été ramenée dans l'écran)
+function ns:ShamanWheelOpen(x, y, px, py)
 	local wheel = ns.shamanWheel
 	if not view then
 		view = self:ShamanWheelCanvas(UIParent, "DIALOG")
@@ -542,12 +552,14 @@ function ns:ShamanWheelOpen(x, y)
 	view:ClearAllPoints()
 	view:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * uiW, y * uiH)
 	view.cx, view.cy = x * uiW, y * uiH
+	view.px, view.py = (px or x) * uiW, (py or y) * uiH
 	view:Show()
 end
 
-function ns:ShamanWheelClose()
+-- Ferme la roue (`cancelled` : clic droit ou Échap, rien ne part)
+function ns:ShamanWheelClose(cancelled)
 	if view then
-		ns.shamanWheel.lastPart = view.current
+		ns.shamanWheel.lastPart = cancelled and "cancelled" or view.current
 		view:Hide()
 	end
 end
@@ -558,7 +570,11 @@ function ns:ShamanWheelTrack()
 	if not frame or not frame:IsShown() then return end
 	local cx, cy = GetCursorPosition()
 	local s = UIParent:GetEffectiveScale()
-	local part = self:ShamanWheelPartAt(cx / s - frame.cx, cy / s - frame.cy, ns.shamanWheel.attrs)
+	cx, cy = cx / s, cy / s
+	local part, zone = self:ShamanWheelPartAt(cx - frame.cx, cy - frame.cy, ns.shamanWheel.attrs,
+		cx - (frame.px or frame.cx), cy - (frame.py or frame.cy))
+	if zone ~= frame.cancelZone then frame.current = "?" end
+	frame.cancelZone = zone
 	self:ShamanWheelFocus(frame, part, frame.cy < UIParent:GetHeight() * 0.3)
 end
 

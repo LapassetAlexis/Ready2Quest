@@ -39,6 +39,8 @@ local FR = {
 	SHAMAN_WHEEL_RECALL  = "Rappel totémique",
 	SHAMAN_WHEEL_CANCEL  = "Annuler",
 	SHAMAN_WHEEL_FAV_TITLE = "Favori",
+	SHAMAN_WHEEL_CANCEL_HELP = "ou clic droit, ou Échap, à tout moment",
+	SHAMAN_WHEEL_RECALL_HELP = "clic droit ou Échap : annuler",
 	SHAMAN_FX_strength   = "augmente la Force du groupe",
 	SHAMAN_FX_stoneskin  = "réduit les dégâts de mêlée subis",
 	SHAMAN_FX_earthbind  = "ralentit les ennemis autour",
@@ -79,6 +81,8 @@ local EN = {
 	SHAMAN_WHEEL_RECALL  = "Totemic Recall",
 	SHAMAN_WHEEL_CANCEL  = "Cancel",
 	SHAMAN_WHEEL_FAV_TITLE = "Favourite",
+	SHAMAN_WHEEL_CANCEL_HELP = "or right-click, or Escape, at any time",
+	SHAMAN_WHEEL_RECALL_HELP = "right-click or Escape: cancel",
 	SHAMAN_FX_strength   = "raises the group's Strength",
 	SHAMAN_FX_stoneskin  = "reduces melee damage taken",
 	SHAMAN_FX_earthbind  = "slows enemies around it",
@@ -104,7 +108,7 @@ local EN = {
 ns.RegisterStrings(FR, EN)
 -- réglages du compte ; le contenu de la roue est par personnage (Ready2QuestCharDB)
 ns.RegisterDefaults({ shamanWheel = true, shamanWheelAtCursor = true, shamanWheelScale = 100,
-	shamanWheelCenter = "none", shamanWheelAutoAdd = true })
+	shamanWheelCenter = "none", shamanWheelAutoAdd = true, shamanWheelFar = 100 })
 
 local BUTTON_NAME = "Ready2QuestTotemWheel"
 ns.SHAMAN_WHEEL_BINDING = "CLICK " .. BUTTON_NAME .. ":LeftButton"
@@ -120,16 +124,25 @@ end
 -- La géométrie : un seul texte, pour l'extrait sécurisé et pour l'affichage
 -- ---------------------------------------------------------------------------
 -- Entrées : dx, dy (du centre au curseur, en points d'interface, y vers le
--- haut) et `owner` (ses attributs : sectors, dead, inner, count<q>,
--- locked<q>). Sortie : `result`, le nom de la part (« fav<q> », « s<q>_<n> »)
--- ou false. Pas de fonction ni de table : l'environnement restreint du client
+-- haut), sx, sy (du point d'appui au curseur, ou nil) et `owner` (ses
+-- attributs : sectors, dead, inner, count<q>, locked<q>, center, still,
+-- far). Sortie : `result`, le nom de la part (« fav<q> », « s<q>_<n> »,
+-- « recall ») ou false. 2.2.0 bêta 6, dans l'ordre : le centre (rien, ou le
+-- Rappel totémique) ; pas bougé de `still` points depuis l'appui : rien ;
+-- au-delà de `far` du centre (réglage) : rien ; sinon la part visée. Pas de fonction ni de table : l'environnement restreint du client
 -- les refuse. Angle 0 = haut, sens des aiguilles d'une montre.
 ns.SHAMAN_WHEEL_GEOMETRY = [[
 local result = false
 local sectors = owner:GetAttribute("sectors") or 0
 local dist = math.sqrt(dx * dx + dy * dy)
+local still = owner:GetAttribute("still") or 0
+local far = owner:GetAttribute("far") or 0
 if sectors > 0 and dist < (owner:GetAttribute("dead") or 0) then
 	result = owner:GetAttribute("center") or false
+elseif sectors > 0 and sx and (sx * sx + sy * sy) < still * still then
+	result = false
+elseif sectors > 0 and far > 0 and dist > far then
+	result = false
 elseif sectors > 0 then
 	local angle = (math.deg(math.atan2(dx, dy)) + 360) % 360
 	local span = 360 / sectors
@@ -172,6 +185,19 @@ if y < my then y = my elseif y > 1 - my then y = 1 - my end
 -- L'extrait sécurisé : à l'appui, ouvre (rien ne part) ; au relâchement,
 -- rend la part visée (ou false : rien ne part)
 ns.SHAMAN_WHEEL_SNIPPET = [[
+-- 2.2.0 bêta 6 : Échap pendant l'ouverture (liaison en surcharge qui clique
+-- ce bouton sous le nom « cancel ») : annulé
+if button == "cancel" then
+	if down and self:GetAttribute("ox") then
+		self:SetAttribute("cancelled", true)
+		local catcher = owner:GetFrameRef("cancel")
+		if catcher then catcher:Hide() end
+		self:CallMethod("WheelCancelled", "key")
+	elseif not down then
+		self:ClearBindings()
+	end
+	return false
+end
 if down then
 	local x, y = owner:GetMousePosition()
 	if not x then return false end
@@ -179,27 +205,45 @@ if down then
 		self:CallMethod("WheelEmpty")
 		return false
 	end
+	local px, py = x, y
 ]] .. ns.SHAMAN_WHEEL_CENTER .. [[
 	self:SetAttribute("ox", x)
 	self:SetAttribute("oy", y)
-	self:CallMethod("WheelOpen", x, y)
+	self:SetAttribute("px", px)
+	self:SetAttribute("py", py)
+	self:SetAttribute("cancelled", nil)
+	self:SetBindingClick(true, "ESCAPE", self, "cancel")
+	local catcher = owner:GetFrameRef("cancel")
+	if catcher then catcher:Show() end
+	self:CallMethod("WheelOpen", x, y, px, py)
 	return false
 end
+self:ClearBindings()
+local catcher = owner:GetFrameRef("cancel")
+if catcher then catcher:Hide() end
 self:CallMethod("WheelClose")
 local ox, oy = self:GetAttribute("ox"), self:GetAttribute("oy")
+local px, py = self:GetAttribute("px"), self:GetAttribute("py")
+local cancelled = self:GetAttribute("cancelled")
 self:SetAttribute("ox", nil)
 self:SetAttribute("oy", nil)
+self:SetAttribute("px", nil)
+self:SetAttribute("py", nil)
+self:SetAttribute("cancelled", nil)
+if cancelled then return false end
 local mx, my = owner:GetMousePosition()
 if not (mx and ox) then return false end
 local dx, dy = (mx - ox) * owner:GetWidth(), (my - oy) * owner:GetHeight()
+local sx, sy
+if px then sx, sy = (mx - px) * owner:GetWidth(), (my - py) * owner:GetHeight() end
 ]] .. ns.SHAMAN_WHEEL_GEOMETRY .. [[
 return result
 ]]
 
 -- La géométrie en Lua ordinaire, pour l'affichage et les tests :
--- pick(dx, dy, owner) -> part ou false ; center(x, y, owner) -> x, y
+-- pick(dx, dy, owner, sx, sy) -> part ou false ; center(x, y, owner) -> x, y
 local load5 = rawget(_G, "loadstring") or load
-ns.ShamanWheelPick = load5("local dx, dy, owner = ...\n" .. ns.SHAMAN_WHEEL_GEOMETRY .. "\nreturn result", "wheel-geometry")
+ns.ShamanWheelPick = load5("local dx, dy, owner, sx, sy = ...\n" .. ns.SHAMAN_WHEEL_GEOMETRY .. "\nreturn result", "wheel-geometry")
 ns.ShamanWheelCenter = load5("local x, y, owner = ...\n" .. ns.SHAMAN_WHEEL_CENTER .. "\nreturn x, y", "wheel-center")
 
 -- ---------------------------------------------------------------------------
@@ -312,7 +356,15 @@ function ns:ShamanWheelAttributes(sectors, scale)
 	local owner = { sectors = #sectors, dead = w.dead * scale, inner = w.inner * scale,
 		reach = ((self.ShamanWheelRadii and select(2, self:ShamanWheelRadii(sectors)) or w.outer)
 			+ (ns.SHAMAN_WHEEL_RIM or 0) + w.margin) * scale, atcursor = db.shamanWheelAtCursor ~= false,
-		center = recall and "recall" or nil }
+		center = recall and "recall" or nil,
+		-- bêta 6 : pas bougé de 8 points depuis l'appui : rien ; trop loin du
+		-- bord (réglage, en points au-delà du bord dessiné ; 0 : jamais) : rien
+		still = 8 * scale, far = nil }
+	local farBeyond = tonumber(db.shamanWheelFar) or 0
+	if farBeyond > 0 then
+		local rOuter = self.ShamanWheelRadii and select(2, self:ShamanWheelRadii(sectors)) or w.outer
+		owner.far = (rOuter + (ns.SHAMAN_WHEEL_RIM or 0) + farBeyond) * scale
+	end
 	local button = { ["type-recall"] = recall and "spell" or nil, ["spell-recall"] = recall }
 	for q = 1, 4 do
 		local sector = sectors[q]
@@ -371,8 +423,34 @@ function ns:ShamanWheelBuild()
 	button:SetAttribute("useOnKeyDown", false)
 	button:SetAttribute("unit", "player")
 	SecureHandlerWrapScript(button, "OnClick", owner, ns.SHAMAN_WHEEL_SNIPPET)
+	-- 2.2.0 bêta 6 : le clic droit annule. Un cadre plein écran, montré par
+	-- l'extrait pendant l'ouverture, ne prend que le bouton droit (les autres
+	-- traversent : la roue peut être liée à un bouton latéral de la souris)
+	local setRef = rawget(_G, "SecureHandlerSetFrameRef")
+	local okCatcher, catcher = pcall(CreateFrame, "Button", BUTTON_NAME .. "Cancel", UIParent, "SecureHandlerClickTemplate")
+	if okCatcher and catcher and type(setRef) == "function" then
+		catcher:SetAllPoints(UIParent)
+		catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+		catcher:RegisterForClicks("RightButtonDown")
+		if catcher.SetPassThroughButtons then
+			pcall(catcher.SetPassThroughButtons, catcher, "LeftButton", "MiddleButton", "Button4", "Button5")
+		end
+		catcher:Hide()
+		setRef(catcher, "wheel", button)
+		setRef(owner, "cancel", catcher)
+		catcher:SetAttribute("_onclick", [[
+			self:Hide()
+			local wheel = self:GetFrameRef("wheel")
+			if wheel and wheel:GetAttribute("ox") then
+				wheel:SetAttribute("cancelled", true)
+				wheel:CallMethod("WheelCancelled", "mouse")
+			end
+		]])
+		wheel.catcher = catcher
+	end
 	-- l'affichage, hors code sécurisé
-	button.WheelOpen = function(_, x, y) ns:ShamanWheelOpen(x, y) end
+	button.WheelOpen = function(_, x, y, px, py) ns:ShamanWheelOpen(x, y, px, py) end
+	button.WheelCancelled = function() ns:ShamanWheelClose(true) end
 	button.WheelClose = function() ns:ShamanWheelClose() end
 	button.WheelEmpty = function()
 		if not wheel.saidEmpty then
@@ -387,6 +465,16 @@ function ns:ShamanWheelBuild()
 	end)
 	wheel.owner, wheel.button = owner, button
 	return wheel
+end
+
+-- Hors combat, roue fermée : plus de surcharge d'Échap ni de cadre du clic
+-- droit (un relâchement perdu, une bascule de fenêtre touche tenue)
+function ns:ShamanWheelCleanup()
+	if not wheel.button or InCombat() or wheel.button:GetAttribute("ox") then return false end
+	local clear = rawget(_G, "ClearOverrideBindings")
+	if type(clear) == "function" then pcall(clear, wheel.button) end
+	if wheel.catcher then wheel.catcher:Hide() end
+	return true
 end
 
 -- Pose le contenu (hors combat ; en combat : à la fin du combat)
@@ -410,6 +498,7 @@ function ns:ShamanWheelRefresh()
 		if ownerAttrs["locked" .. q] == nil then wheel.owner:SetAttribute("locked" .. q, nil) end
 	end
 	if ownerAttrs.center == nil then wheel.owner:SetAttribute("center", nil) end
+	if ownerAttrs.far == nil then wheel.owner:SetAttribute("far", nil) end
 	wheel.button:SetAttribute("type-recall", buttonAttrs["type-recall"])
 	wheel.button:SetAttribute("spell-recall", buttonAttrs["spell-recall"])
 	for q = 1, 4 do
@@ -507,6 +596,7 @@ if ns.On and not ns.SHAMAN_TEST then
 	ns.On("PLAYER_ENTERING_WORLD", "shaman", function()
 		ns:ShamanWheelBuild()
 		Refresh()
+		ns:ShamanWheelCleanup()
 		local key = BoundKey()
 		if not key and not wheel.saidKey and (wheel.sectors and #wheel.sectors > 0) then
 			wheel.saidKey = true
@@ -515,7 +605,10 @@ if ns.On and not ns.SHAMAN_TEST then
 	end, "shaman:wheel")
 	ns.On("SPELLS_CHANGED", "shaman", Refresh, "shaman:wheel")
 	ns.On("BAG_UPDATE_DELAYED", "shaman", Refresh, "shaman:wheel")
-	ns.On("PLAYER_REGEN_ENABLED", "shaman", function() if wheel.pending then Refresh() end end, "shaman:wheel")
+	ns.On("PLAYER_REGEN_ENABLED", "shaman", function()
+		if wheel.pending then Refresh() end
+		ns:ShamanWheelCleanup()
+	end, "shaman:wheel")
 	ns.On("UNIT_SPELLCAST_SUCCEEDED", "shaman", function(...) ns:ShamanTotemCast(...) end, "shaman:wheel")
 end
 

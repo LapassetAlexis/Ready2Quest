@@ -30,6 +30,11 @@ local FR = {
 	OPT_SHAMAN_WHEEL_SCALE     = "Taille de la roue",
 	OPT_SHAMAN_WHEEL_CENTER    = "Relâcher au centre",
 	OPT_SHAMAN_WHEEL_CENTER_NONE = "Rien (annuler)",
+	OPT_SHAMAN_WHEEL_FAR       = "Annuler en s'éloignant de la roue",
+	OPT_SHAMAN_WHEEL_FAR_NEVER = "Jamais",
+	OPT_SHAMAN_WHEEL_FAR_NEAR  = "Tout près du bord",
+	OPT_SHAMAN_WHEEL_FAR_MID   = "Un peu loin",
+	OPT_SHAMAN_WHEEL_FAR_FAR   = "Loin",
 	OPT_SHAMAN_WHEEL_AUTOADD   = "Ajouter seul les nouveaux totems",
 	OPT_SHAMAN_WHEEL_AUTOADD_DESC = "Dès qu'il est appris",
 	OPT_SHAMAN_WHEEL_INWHEEL   = "Dans la roue",
@@ -56,6 +61,11 @@ local EN = {
 	OPT_SHAMAN_WHEEL_SCALE     = "Wheel size",
 	OPT_SHAMAN_WHEEL_CENTER    = "Releasing at the centre",
 	OPT_SHAMAN_WHEEL_CENTER_NONE = "Nothing (cancel)",
+	OPT_SHAMAN_WHEEL_FAR       = "Cancel by moving away from the wheel",
+	OPT_SHAMAN_WHEEL_FAR_NEVER = "Never",
+	OPT_SHAMAN_WHEEL_FAR_NEAR  = "Just past the edge",
+	OPT_SHAMAN_WHEEL_FAR_MID   = "A bit far",
+	OPT_SHAMAN_WHEEL_FAR_FAR   = "Far",
 	OPT_SHAMAN_WHEEL_AUTOADD   = "Add new totems by itself",
 	OPT_SHAMAN_WHEEL_AUTOADD_DESC = "As soon as it is learned",
 	OPT_SHAMAN_WHEEL_INWHEEL   = "In the wheel",
@@ -191,7 +201,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Le bloc de la page
 -- ---------------------------------------------------------------------------
-local TOP_H, ROW_H, ROW_GAP, LINE_H = 214, 36, 5, 24
+local TOP_H, ROW_H, ROW_GAP, LINE_H = 214, 32, 3, 24
 local PREVIEW = 214
 
 local function Row(parent, y, x, width, label, desc)
@@ -233,6 +243,7 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		local px, py = frame.canvas:GetCenter()
 		if not (cx and px) then return end
 		local part = ns:ShamanWheelPartAt(cx / s - px, cy / s - py, frame.attrs)
+		frame.canvas.cancelZone = nil
 		ns:ShamanWheelFocus(frame.canvas, part, true)
 		frame.canvas.plate:ClearAllPoints()
 		frame.canvas.plate:SetPoint("BOTTOM", frame, "BOTTOM", 0, 2)
@@ -302,6 +313,16 @@ function ns:ShamanWheelOptionsBlock(page, width)
 	end)
 	centerRow.dropdown:SetPoint("RIGHT", centerRow, "RIGHT", -10, 0)
 	block.centerRow = centerRow
+	y = y + ROW_H + ROW_GAP
+
+	-- 2.2.0 bêta 6 : relâcher loin de la roue annule (distance au-delà du bord)
+	local farRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_FAR")
+	farRow.dropdown = Theme.CreateDropdown(farRow, 170, function(value)
+		db.shamanWheelFar = value
+		ns:ShamanWheelApply()
+	end)
+	farRow.dropdown:SetPoint("RIGHT", farRow, "RIGHT", -10, 0)
+	block.farRow = farRow
 	y = y + ROW_H + ROW_GAP
 
 	local autoRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_AUTOADD", "OPT_SHAMAN_WHEEL_AUTOADD_DESC")
@@ -420,6 +441,13 @@ function ns:ShamanWheelOptionsPaint()
 			disabled = not recallKnown },
 	})
 	block.centerRow.dropdown:SetValue(db.shamanWheelCenter == "recall" and "recall" or "none")
+	block.farRow.dropdown:SetOptions({
+		{ value = 0, label = L.OPT_SHAMAN_WHEEL_FAR_NEVER },
+		{ value = 40, label = L.OPT_SHAMAN_WHEEL_FAR_NEAR },
+		{ value = 100, label = L.OPT_SHAMAN_WHEEL_FAR_MID },
+		{ value = 180, label = L.OPT_SHAMAN_WHEEL_FAR_FAR },
+	})
+	block.farRow.dropdown:SetValue(tonumber(db.shamanWheelFar) or 100)
 	-- les colonnes
 	for _, col in ipairs(block.columns) do
 		local element = col.element
