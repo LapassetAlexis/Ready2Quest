@@ -586,7 +586,6 @@ ns.RegisterLocaleStrings("es", {
 	["SHAMAN_WHEEL_RECALL"] = "Retirada totémica",
 	["SHAMAN_WHEEL_CANCEL"] = "Cancelar",
 	["SHAMAN_WHEEL_FAV_TITLE"] = "Favorito",
-	["SHAMAN_WHEEL_SWEEP"] = "Rueda de tótems: sentido del barrido %s (diagnóstico de la beta).",
 	["SHAMAN_FX_strength"] = "aumenta la Fuerza del grupo",
 	["SHAMAN_FX_stoneskin"] = "reduce el daño cuerpo a cuerpo recibido",
 	["SHAMAN_FX_earthbind"] = "ralentiza a los enemigos cercanos",

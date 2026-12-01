@@ -153,11 +153,13 @@ local function Brush(parent, file)
 	return cd
 end
 
--- Éclaire la part [a1, a2] (degrés, 0 = haut, sens des aiguilles)
+-- Éclaire la part [a1, a2] (degrés, 0 = haut, sens des aiguilles). Le
+-- balayage d'un Cooldown tourne comme une texture, dans le sens inverse des
+-- aiguilles (vérifié en jeu sur Forever, 2026-12-01 : la documentation disait
+-- l'inverse) : la rotation est donc négative.
 local function Light(cd, a1, a2)
 	if not cd then return end
-	local sign = (ns:DB().shamanWheelSweep == -1) and -1 or 1
-	if cd.SetRotation then cd:SetRotation(sign * math.rad(a1 % 360)) end
+	if cd.SetRotation then cd:SetRotation(-math.rad(a1 % 360)) end
 	cd:Pause()
 	local now = GetTime()
 	cd:SetCooldown(now - 100 * math.min((a2 - a1) / 360, 0.9999), 100)

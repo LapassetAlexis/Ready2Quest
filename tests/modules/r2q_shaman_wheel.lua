@@ -437,13 +437,13 @@ do
 	local out, inn = canvas.lightOut, canvas.lightIn
 	local icon
 	for _, i in ipairs(canvas.icons) do if i.place and i.place.part == "s1_2" then icon = i end end
-	local totemLit = out:IsShown() and not inn:IsShown() and math.abs(out.rotation - math.rad(330)) < 1e-9
+	local totemLit = out:IsShown() and not inn:IsShown() and math.abs(out.rotation + math.rad(330)) < 1e-9
 		and math.abs((1000 - out.start) / out.duration - 60 / 360) < 1e-9 and out.paused
 		and math.abs(icon:GetWidth() - 34 * 1.18) < 1e-6 and icon.halo:IsShown() and art.pointer:IsShown()
 		and canvas.lines.focus.used == 2
 	-- favori visé : fav1 (secteur de 180° : -90 à 90) ; la lumière du milieu
 	NS:ShamanWheelFocus(canvas, "fav1", false)
-	local favLit = inn:IsShown() and not out:IsShown() and math.abs(inn.rotation - math.rad(270)) < 1e-9
+	local favLit = inn:IsShown() and not out:IsShown() and math.abs(inn.rotation + math.rad(270)) < 1e-9
 		and math.abs((1000 - inn.start) / inn.duration - 0.5) < 1e-9 and canvas.plate.sub:GetText():find(NS.L.SHAMAN_WHEEL_FAV_TITLE, 1, true) == 1
 		and math.abs(icon:GetWidth() - 34) < 1e-6
 	-- le centre : aucune lumière, la croix s'allume, la plaque dit « Annuler »
@@ -455,16 +455,6 @@ do
 	NS:ShamanWheelPaint(canvas, one, 1)
 	NS:ShamanWheelFocus(canvas, "fav1", false)
 	local full = math.abs((1000 - inn.start) / inn.duration - 0.9999) < 1e-9
-	-- /r2q roue sens : le balayage tourne dans l'autre sens
-	local printed
-	local savedPrint = NS.Print
-	NS.Print = function(_, msg) printed = msg end
-	NS.EXTRA_COMMANDS.roue(NS, "sens")
-	NS:ShamanWheelPaint(canvas, two, 1)
-	NS:ShamanWheelFocus(canvas, "s1_2", false)
-	local flipped = math.abs(out.rotation + math.rad(330)) < 1e-9 and printed and printed:find("-1", 1, true)
-	NS.EXTRA_COMMANDS.roue(NS, "sens")
-	NS.Print = savedPrint
 	_G.CreateFrame, _G.GetTime = savedCreate, savedTime
 	-- sans atlas : le dessin au trait (contour de la part)
 	_G.C_Texture = nil
@@ -473,12 +463,11 @@ do
 	NS:ShamanWheelFocus(plain, "s1_2", false)
 	_G.C_Texture = savedTex
 	Check("[ROUE] habit du jeu : bord doré réduit à 5 points par notre disque, lumières par balayage figé (pas de chiffres, OmniCC écarté)", ringOk)
-	Check("[ROUE] totem visé : sa case seule éclairée (rotation = début de la case, part = sa largeur), deux traits, icône +18 %, halo, flèche",
+	Check("[ROUE] totem visé : sa case seule éclairée (rotation = début de la case, sens inverse des aiguilles comme vu en jeu ; part = sa largeur), deux traits, icône +18 %, halo, flèche",
 		totemLit, tostring(out.rotation) .. " " .. tostring(out.start))
 	Check("[ROUE] favori visé : la lumière du milieu, « Favori » en tête de la plaque ; l'icône du totem revient à sa taille", favLit)
 	Check("[ROUE] centre visé : aucune lumière, la croix s'allume, « Annuler » sur la plaque", centerOk)
 	Check("[ROUE] un seul élément : le favori balaie le tour entier (99,99 %)", full)
-	Check("[ROUE] /r2q roue sens : le balayage tourne dans l'autre sens (diagnostic)", flipped and NS:DB().shamanWheelSweep == 1)
 	Check("[ROUE] sans atlas : le dessin au trait (contour de la part visée)", not plain.hasArt and plain.lines.focus
 		and plain.lines.focus.used > 4)
 end
