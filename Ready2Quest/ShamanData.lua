@@ -61,4 +61,4 @@ ns.SHAMAN_TOTEM_SLOTS = { fire = 1, earth = 2, water = 3, air = 4 }
 ns.SHAMAN_RECALL = { spell = 36936, level = 20 }
 
 -- la roue (PLAN.md 4.2), en points d'interface à l'échelle 100 %
-ns.SHAMAN_WHEEL = { dead = 30, inner = 86, outer = 152, margin = 12, perElement = 3, icon = 34, favIcon = 38 }
+ns.SHAMAN_WHEEL = { dead = 30, inner = 86, outer = 152, margin = 12, icon = 34, favIcon = 38 }

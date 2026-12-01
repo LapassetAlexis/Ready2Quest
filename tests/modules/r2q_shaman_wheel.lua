@@ -148,9 +148,10 @@ do
 	local said = NS:ShamanWheelSettle(true)
 	local sectors = NS:ShamanWheelContent()
 	local earth, fire, air = sectors[1], sectors[2], sectors[3]
-	Check("[ROUE] contenu : éléments connus seulement, trois par élément dans l'ordre d'utilité, favori = le premier, rang le plus haut",
-		#sectors == 3 and earth.element == "earth" and #earth.totems == 3 and earth.totems[1].key == "strength"
+	Check("[ROUE] contenu : éléments connus seulement, tous les totems appris dans l'ordre d'utilité, favori = le premier, rang le plus haut",
+		#sectors == 3 and earth.element == "earth" and #earth.totems == 5 and earth.totems[1].key == "strength"
 		and earth.totems[2].key == "stoneskin" and earth.totems[2].spell == 8154 and earth.totems[3].key == "earthbind"
+		and earth.totems[5].key == "stoneclaw"
 		and earth.fav == earth.totems[1] and fire.element == "fire" and #fire.totems == 1 and air.element == "air"
 		and air.locked == true and earth.locked == false and earth.totems[1].icon == 1000 + 8075,
 		#sectors)
@@ -163,7 +164,7 @@ do
 	items[5178] = 0
 	local owner, button = NS:ShamanWheelAttributes(sectors, 1)
 	Check("[ROUE] attributs : secteurs, rayons, comptes ; le sort par son nom (le jeu prend le rang le plus haut) ; secteur verrouillé sans sort",
-		owner.sectors == 3 and owner.dead == 30 and owner.inner == 86 and owner.count1 == 3 and owner.count2 == 1
+		owner.sectors == 3 and owner.dead == 30 and owner.inner == 86 and owner.count1 == 5 and owner.count2 == 1
 		and owner.locked3 == true and button["type-fav1"] == "spell" and button["spell-fav1"] == "Totem 8075"
 		and button["spell-s1_2"] == "Totem 8154" and button["spell-fav3"] == nil and button["type-s3_1"] == nil)
 	local big = NS:ShamanWheelAttributes(sectors, 1.5)
@@ -171,11 +172,11 @@ do
 	local places = NS:ShamanWheelLayout(sectors, 1)
 	local fav1, s12 = places[1], places[3]
 	Check("[ROUE] places des icônes : favori au milieu de la couronne intérieure, parts au milieu de leur arc",
-		#places == 3 + 3 + 1 + 1 and fav1.part == "fav1" and fav1.angle == 0 and fav1.radius == 58
-		and s12.part == "s1_2" and s12.angle == 0 and s12.radius == 119)
+		#places == 3 + 5 + 1 + 1 and fav1.part == "fav1" and fav1.angle == 0 and fav1.radius == 58
+		and s12.part == "s1_2" and math.abs(s12.angle - 336) < 1e-9 and s12.radius == 119)
 	Check("[ROUE] premier réglage : contenu par défaut sans rien dire", #said == 0)
 
-	-- un nouveau totem : entre seul sous trois, proposé au-delà, jamais si le réglage est coupé
+	-- bêta 4 : un nouveau totem entre toujours (plus de plafond), proposé seulement si le réglage est coupé
 	known[3599] = nil
 	known[6363] = nil
 	local cfg = NS:ShamanWheelConfig()
@@ -192,10 +193,22 @@ do
 	known[8170] = true                         -- Purification des maladies : réglage coupé
 	local s5 = NS:ShamanWheelSettle(true)
 	NS:DB().shamanWheelAutoAdd = nil
-	Check("[ROUE] nouveau totem : entre seul sous trois, proposé au-delà, élément neuf = défaut, réglage coupé = proposé",
-		cfg.on.fire.magma and cfg.on.fire.flametongue and not cfg.on.fire.frostres and #s1 == 1 and #s2 == 1
-		and #s3 == 1 and s3[1]:find("/r2q roue", 1, true) ~= nil and cfg.on.water.healing and cfg.on.water.poison
-		and #s4 == 0 and not cfg.on.water.disease and #s5 == 1, table.concat(s3, "|"))
+	Check("[ROUE] nouveau totem : entre toujours (plus de plafond par élément), élément neuf = tout ce qui est appris, réglage coupé = proposé",
+		cfg.on.fire.magma and cfg.on.fire.flametongue and cfg.on.fire.frostres and #s1 == 1 and #s2 == 1
+		and #s3 == 1 and s3[1]:find(NS.L.SHAMAN_WHEEL_ADDED:sub(1, 10), 1, true) ~= nil and cfg.on.water.healing
+		and cfg.on.water.poison and #s4 == 0 and not cfg.on.water.disease and #s5 == 1
+		and s5[1]:find("/r2q roue", 1, true) ~= nil, table.concat(s3, "|"))
+	-- les bêtas 1 à 3 plafonnaient à trois : les totems vus et laissés dehors entrent une fois
+	local old = { on = { earth = { stoneskin = true } }, fav = { earth = "stoneskin" },
+		seen = { strength = true, stoneskin = true, earthbind = true, tremor = true, stoneclaw = true } }
+	_G.Ready2QuestCharDB = { wheel = old }
+	NS:ShamanWheelSettle(true)
+	local migrated = old.on.earth.strength and old.on.earth.stoneclaw and old.v == 2
+	old.on.earth.strength = nil
+	NS:ShamanWheelSettle(true)
+	Check("[ROUE] reprise des bêtas 1 à 3 : les totems laissés dehors entrent une fois ; décochés ensuite, ils restent dehors",
+		migrated and not old.on.earth.strength)
+	_G.Ready2QuestCharDB = { wheel = cfg }
 	-- la page : décocher le favori fait passer le suivant ; le rond choisit le favori
 	NS:ShamanWheelToggle("earth", "strength")
 	local favAfter = cfg.fav.earth

@@ -229,14 +229,20 @@ function ns:ShamanKnownTotems(element)
 	return list
 end
 
--- Range les totems appris depuis la dernière fois : un élément jamais réglé
--- prend le contenu par défaut ; ensuite un nouveau totem entre seul tant que
--- son élément en a moins de trois (réglage), sinon une ligne le propose.
+-- Range les totems appris depuis la dernière fois : 2.2.0 bêta 4 (demande
+-- du joueur), tout totem appris entre dans la roue, sans plafond par élément
+-- (réglage « Ajouter seul les nouveaux totems », actif par défaut ; coupé :
+-- une ligne le propose). Les totems déjà vus mais laissés dehors par l'ancien
+-- plafond de trois (bêtas 1 à 3) entrent une fois (cfg.v = 2).
 -- Rend la liste des messages à dire (pour les tests).
 function ns:ShamanWheelSettle(quiet)
 	local cfg = self:ShamanWheelConfig()
 	local auto = self:DB().shamanWheelAutoAdd ~= false
 	local said = {}
+	-- bêtas 1 à 3 : trois par élément au plus ; les autres totems déjà vus
+	-- entrent maintenant, une fois
+	local migrate = (cfg.v or 1) < 2
+	cfg.v = 2
 	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do
 		local known = self:ShamanKnownTotems(element)
 		local fresh = cfg.on[element] == nil
@@ -244,17 +250,17 @@ function ns:ShamanWheelSettle(quiet)
 		local on = cfg.on[element]
 		for _, entry in ipairs(known) do
 			local key = entry.totem.key
+			local name = self:ShamanSpellName(entry.rank) or key
 			if not cfg.seen[key] then
 				cfg.seen[key] = true
-				local count = 0
-				for _ in pairs(on) do count = count + 1 end
-				local name = self:ShamanSpellName(entry.rank) or key
-				if count < ns.SHAMAN_WHEEL.perElement and (fresh or auto) then
+				if fresh or auto then
 					on[key] = true
 					if not fresh then said[#said + 1] = self:F("SHAMAN_WHEEL_ADDED", name) end
-				elseif not fresh then
+				else
 					said[#said + 1] = self:F("SHAMAN_WHEEL_NEW", name)
 				end
+			elseif migrate and on and auto and not on[key] then
+				on[key] = true
 			end
 		end
 		if on and (not cfg.fav[element] or not on[cfg.fav[element]]) then

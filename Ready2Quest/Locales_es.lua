@@ -624,7 +624,7 @@ ns.RegisterLocaleStrings("es", {
 	["OPT_SHAMAN_WHEEL_CENTER"] = "Soltar en el centro",
 	["OPT_SHAMAN_WHEEL_CENTER_NONE"] = "Nada (cancelar)",
 	["OPT_SHAMAN_WHEEL_AUTOADD"] = "Añadir solos los tótems nuevos",
-	["OPT_SHAMAN_WHEEL_AUTOADD_DESC"] = "Mientras el elemento tenga menos de tres",
+	["OPT_SHAMAN_WHEEL_AUTOADD_DESC"] = "En cuanto se aprende",
 	["OPT_SHAMAN_WHEEL_INWHEEL"] = "En la rueda",
 	["OPT_SHAMAN_WHEEL_INWHEEL_DESC"] = "Casilla: en la rueda (gesto largo). Punto: el favorito (gesto corto).",
 	["OPT_SHAMAN_WHEEL_LEVEL"] = "niv. %d",
