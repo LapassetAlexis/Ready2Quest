@@ -6,80 +6,39 @@
 -- l'extrait (ns.ShamanWheelPick). Le dessin ne décide rien : c'est le bouton
 -- qui lance.
 --
--- Un « canevas » sert deux fois : la roue en jeu (plein écran, sous le
--- curseur) et l'aperçu de la page Ma classe › Roue des totems (survolé à la
--- souris). Icônes des totems (celles du client, par identifiant), filets des
--- secteurs, couleur de l'élément sous chaque icône, cadre doré sur la part
--- visée, anneau sur le totem déjà posé, plaque du nom et de l'effet.
+-- Un « canevas » sert deux fois : la roue en jeu (sous le curseur) et
+-- l'aperçu de la page Ma classe › Roue des totems (survolé à la souris).
+--
+-- 2.2.0 bêta 4 (spec du fil de recherche, docs/r2q-chamane : « sélection
+-- revue ») : l'anneau doré du jeu au bord, réduit à un filet de 5 points par
+-- notre disque sombre posé dessus ; un filet d'or entre les deux couronnes,
+-- la couronne du milieu un ton plus claire ; la case visée, et elle seule,
+-- éclairée par un balayage de recharge figé (cadre Cooldown en pause, texture
+-- en anneau à nous : une part exacte à tout angle, sans débordement), deux
+-- traits sur ses côtés, l'icône visée grossie ; favori visé = secteur du
+-- milieu, totem visé = sa case au bord. Plusieurs totems par élément : la
+-- couronne du bord grandit dans le dessin seulement. Sans atlas ou sans
+-- Cooldown : le dessin au trait de la bêta 2.
 local ADDON, ns = ...
 if select(2, UnitClass("player")) ~= "SHAMAN" and not ns.SHAMAN_TEST then return end
 local L = ns.L
 local Theme = ns.Theme
 
 local ELEMENT_LABEL = { earth = "ELEMENT_EARTH", fire = "ELEMENT_FIRE", water = "ELEMENT_WATER", air = "ELEMENT_AIR" }
-
--- Les places des icônes : favori au milieu de la couronne intérieure, chaque
--- totem au milieu de sa part dans la couronne extérieure. Angle 0 = haut,
--- sens des aiguilles. Rend { { part, element, totem, angle, radius, fav } }.
-function ns:ShamanWheelLayout(sectors, scale)
-	local w = ns.SHAMAN_WHEEL
-	scale = scale or 1
-	local places = {}
-	local count = #sectors
-	if count == 0 then return places end
-	local span = 360 / count
-	local rFav, rOut = (w.dead + w.inner) / 2 * scale, (w.inner + w.outer) / 2 * scale
-	for q, sector in ipairs(sectors) do
-		local center = (q - 1) * span
-		places[#places + 1] = { part = "fav" .. q, element = sector.element, totem = sector.fav, angle = center,
-			radius = rFav, fav = true, locked = sector.locked,
-			a1 = center - span / 2, a2 = center + span / 2, r1 = w.dead * scale, r2 = w.inner * scale }
-		local k = #sector.totems
-		for n, totem in ipairs(sector.totems) do
-			local angle, width
-			if count == 1 then
-				angle, width = (n - 1) * 360 / k, 360 / k
-			else
-				angle, width = center - span / 2 + (n - 0.5) * span / k, span / k
-			end
-			places[#places + 1] = { part = "s" .. q .. "_" .. n, element = sector.element, totem = totem,
-				angle = angle % 360, radius = rOut, locked = sector.locked,
-				a1 = angle - width / 2, a2 = angle + width / 2, r1 = w.inner * scale, r2 = w.outer * scale }
-		end
-	end
-	return places
-end
+local TEXTURES = "Interface\\AddOns\\Ready2Quest\\Textures\\"
 
 -- Les images de roue du client Forever (UiTextureAtlasMember, build
--- 1.60.1.70753) : le fond et la part choisie de la roue radiale du jeu, les
--- anneaux dorés du cadran des spécialisations de métier
+-- 1.60.1.70753), par leur nom : rien d'embarqué
 ns.SHAMAN_WHEEL_ART = {
-	bg      = "radial_wheel_bg",                    -- fond rond ombré
-	inner   = "radial_wheel_barbg_cooldown",        -- limite des couronnes
-	ring    = "specdial_outer_titanlinering",       -- bord doré ciselé
-	hub     = "specdial_center_outerring",          -- petit anneau du centre
-	wedge   = "radial_wheel_select_wedge_count_4",  -- la part visée (un quart : resserré)
-	pointer = "radial_wheel_select_pointer",        -- la flèche au bord
+	bg      = "radial_wheel_bg",               -- ombre portée de la roue
+	ring    = "specdial_outer_titanlinering",  -- bord doré (et filet entre les couronnes)
+	hub     = "specdial_center_innerring",     -- anneau fin du centre
+	close   = "radial_wheel_select_close",     -- centre visé
+	closeIcon = "radial_wheel_icon_close",     -- la croix du centre
+	pointer = "radial_wheel_select_pointer",   -- la flèche, du centre vers la part visée
 }
-
--- un faux « owner » qui lit les attributs posés (pour la géométrie hors code sécurisé)
-local function AttrReader(attrs)
-	return { GetAttribute = function(_, key) return attrs and attrs[key] end }
-end
-ns.ShamanWheelAttrReader = AttrReader
-
--- Le texte de la plaque : nom, puis élément, effet, favori, déjà posé,
--- objet-totem manquant
-function ns:ShamanWheelPlateText(place)
-	if not place then return nil end
-	local parts = { L[ELEMENT_LABEL[place.element]] }
-	local fx = place.totem and place.totem.key and L["SHAMAN_FX_" .. place.totem.key]
-	if fx and fx ~= "SHAMAN_FX_" .. place.totem.key then parts[#parts + 1] = fx end
-	if place.fav then parts[#parts + 1] = L.SHAMAN_WHEEL_FAV end
-	if place.posed then parts[#parts + 1] = L.SHAMAN_WHEEL_POSED end
-	if place.locked then parts[#parts + 1] = L.SHAMAN_WHEEL_NOITEM end
-	return (place.totem and place.totem.name) or "?", table.concat(parts, " · ")
-end
+-- l'épaisseur d'or visible au bord (choix du joueur, 2026-12-01 : 5 points)
+ns.SHAMAN_WHEEL_RIM = 5
 
 -- montrer / cacher (sans SetShown, absent de certaines régions simulées)
 local function Shown(region, on)
@@ -96,46 +55,174 @@ local function Polar(radius, angle)
 	return radius * math.sin(rad), radius * math.cos(rad)
 end
 
--- Un canevas posé sur `parent` ; `plateBelow` : plaque sous le disque
+-- ---------------------------------------------------------------------------
+-- Les rayons et les places
+-- ---------------------------------------------------------------------------
+-- La couronne du bord suit la case la plus étroite (cinq ou six totems par
+-- élément) : rayon des icônes et rayon dessiné, à l'échelle 100 %. Le choix de
+-- la part, au-delà de `inner`, ne lit que l'angle : rien ne change pour le geste.
+function ns:ShamanWheelRadii(sectors)
+	local w = ns.SHAMAN_WHEEL
+	local count = #sectors
+	local narrow = 360
+	for _, sector in ipairs(sectors) do
+		narrow = math.min(narrow, (360 / math.max(1, count)) / math.max(1, #sector.totems))
+	end
+	local rIcon = (w.inner + w.outer) / 2
+	if narrow < 180 then
+		rIcon = math.max(rIcon, (w.icon + 4) / 2 / math.sin(math.rad(narrow / 2)))
+	end
+	local rOut = math.min(190, math.max(w.outer, math.ceil(rIcon + w.icon / 2 + 16)))
+	return rIcon, rOut
+end
+
+-- Les places des icônes : favori au milieu de la couronne intérieure, chaque
+-- totem au milieu de sa part dans la couronne extérieure. Angle 0 = haut,
+-- sens des aiguilles. Rend { { part, element, totem, angle, radius, fav, a1, a2, r1, r2 } }.
+function ns:ShamanWheelLayout(sectors, scale)
+	local w = ns.SHAMAN_WHEEL
+	scale = scale or 1
+	local places = {}
+	local count = #sectors
+	if count == 0 then return places end
+	local rIcon, rOuter = self:ShamanWheelRadii(sectors)
+	local span = 360 / count
+	local rFav = (w.dead + w.inner) / 2 * scale
+	for q, sector in ipairs(sectors) do
+		local center = (q - 1) * span
+		places[#places + 1] = { part = "fav" .. q, element = sector.element, totem = sector.fav, angle = center,
+			radius = rFav, fav = true, locked = sector.locked,
+			a1 = center - span / 2, a2 = center + span / 2, r1 = w.dead * scale, r2 = w.inner * scale }
+		local k = #sector.totems
+		for n, totem in ipairs(sector.totems) do
+			local angle, width
+			if count == 1 then
+				angle, width = (n - 1) * 360 / k, 360 / k
+			else
+				angle, width = center - span / 2 + (n - 0.5) * span / k, span / k
+			end
+			places[#places + 1] = { part = "s" .. q .. "_" .. n, element = sector.element, totem = totem,
+				angle = angle % 360, radius = rIcon * scale, locked = sector.locked,
+				a1 = angle - width / 2, a2 = angle + width / 2, r1 = w.inner * scale, r2 = rOuter * scale }
+		end
+	end
+	return places
+end
+
+-- un faux « owner » qui lit les attributs posés (pour la géométrie hors code sécurisé)
+local function AttrReader(attrs)
+	return { GetAttribute = function(_, key) return attrs and attrs[key] end }
+end
+ns.ShamanWheelAttrReader = AttrReader
+
+-- Le texte de la plaque : nom, puis (favori en tête) élément, effet, déjà
+-- posé, objet-totem manquant
+function ns:ShamanWheelPlateText(place)
+	if not place then return nil end
+	local parts = {}
+	if place.fav then parts[#parts + 1] = L.SHAMAN_WHEEL_FAV_TITLE end
+	parts[#parts + 1] = L[ELEMENT_LABEL[place.element]]
+	local fx = place.totem and place.totem.key and L["SHAMAN_FX_" .. place.totem.key]
+	if fx and fx ~= "SHAMAN_FX_" .. place.totem.key then parts[#parts + 1] = fx end
+	if place.posed then parts[#parts + 1] = L.SHAMAN_WHEEL_POSED end
+	if place.locked then parts[#parts + 1] = L.SHAMAN_WHEEL_NOITEM end
+	return (place.totem and place.totem.name) or "?", table.concat(parts, " · ")
+end
+
+-- ---------------------------------------------------------------------------
+-- Le canevas
+-- ---------------------------------------------------------------------------
+-- Un pinceau : un cadre Cooldown en pause dont le balayage découpe une part
+-- exacte de sa texture (la technique des cadrans du jeu :
+-- CooldownFrame_SetDisplayAsPercentage). nil si le client ne sait pas.
+local function Brush(parent, file)
+	local ok, cd = pcall(CreateFrame, "Cooldown", nil, parent)
+	if not ok or type(cd) ~= "table" or type(cd.SetSwipeTexture) ~= "function" or type(cd.Pause) ~= "function" then
+		return nil
+	end
+	cd:SetPoint("CENTER", parent, "CENTER", 0, 0)
+	if cd.EnableMouse then cd:EnableMouse(false) end
+	cd:SetSwipeTexture(file)
+	cd:SetSwipeColor(Color(Theme.SHINY, 1))
+	if cd.SetReverse then cd:SetReverse(true) end                -- la part balayée est celle qui s'éclaire
+	if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+	if cd.SetDrawBling then cd:SetDrawBling(false) end
+	if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+	cd.noCooldownCount = true                                     -- OmniCC et ses semblables
+	cd:Hide()
+	return cd
+end
+
+-- Éclaire la part [a1, a2] (degrés, 0 = haut, sens des aiguilles)
+local function Light(cd, a1, a2)
+	if not cd then return end
+	local sign = (ns:DB().shamanWheelSweep == -1) and -1 or 1
+	if cd.SetRotation then cd:SetRotation(sign * math.rad(a1 % 360)) end
+	cd:Pause()
+	local now = GetTime()
+	cd:SetCooldown(now - 100 * math.min((a2 - a1) / 360, 0.9999), 100)
+	cd:Show()
+end
+
 function ns:ShamanWheelCanvas(parent, strata)
 	local frame = CreateFrame("Frame", nil, parent)
 	if strata then frame:SetFrameStrata(strata) end
 	frame:SetSize(2 * ns.SHAMAN_WHEEL.outer, 2 * ns.SHAMAN_WHEEL.outer)
-	frame.disc = frame:CreateTexture(nil, "BACKGROUND")
-	frame.disc:SetAllPoints()
-	frame.disc:SetColorTexture(Color(Theme.INK, Theme.SHADE.strong))
-	-- rond : le masque de portrait du client
-	if type(frame.CreateMaskTexture) == "function" then
-		pcall(function()
-			local mask = frame:CreateMaskTexture()
-			mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-			mask:SetAllPoints(frame.disc)
-			frame.disc:AddMaskTexture(mask)
-		end)
-	end
-	frame.lines, frame.icons = {}, {}
-	-- 2.2.0 bêta 3 : l'habit du jeu (atlas du client, par leur nom ; rien
-	-- d'embarqué) ; un atlas absent : le dessin au trait reste
+	frame.lines, frame.icons, frame.art = {}, {}, {}
 	local art = ns.SHAMAN_WHEEL_ART
-	frame.art = {}
-	local function Art(key, layer, sub)
-		local tex = frame:CreateTexture(nil, layer, nil, sub)
+	local function Atlas(host, key, layer, sub)
+		local tex = host:CreateTexture(nil, layer, nil, sub)
 		local ok = Theme.HasAtlas and Theme.HasAtlas(art[key]) and pcall(tex.SetAtlas, tex, art[key])
 		if not ok then tex:Hide(); return nil end
 		tex:SetPoint("CENTER", frame, "CENTER", 0, 0)
-		frame.art[key] = tex
 		return tex
 	end
-	Art("bg", "BACKGROUND", -2)
-	Art("inner", "BORDER", 1)
-	Art("ring", "ARTWORK", 2)
-	Art("hub", "ARTWORK", 2)
-	Art("wedge", "ARTWORK", 1)
-	Art("pointer", "OVERLAY", 2)
-	frame.hasArt = frame.art.bg ~= nil and frame.art.ring ~= nil
-	if frame.art.wedge then frame.art.wedge:Hide() end
+	local function File(host, name, layer, sub)
+		local tex = host:CreateTexture(nil, layer, nil, sub)
+		tex:SetTexture(TEXTURES .. name)
+		tex:SetPoint("CENTER", frame, "CENTER", 0, 0)
+		return tex
+	end
+	-- le fond (canevas) : ombre portée, anneau doré, notre disque par-dessus
+	frame.art.bg = Atlas(frame, "bg", "BACKGROUND", -8)
+	frame.art.ring = Atlas(frame, "ring", "BACKGROUND", -6)
+	frame.art.disc = File(frame, "roue_disque", "BACKGROUND", -4)
+	frame.art.disc:SetVertexColor(Color(Theme.INK, 0.94))
+	-- la lumière d'une case du bord
+	frame.lightOut = Brush(frame, TEXTURES .. "roue_part_ext")
+	-- le milieu : filet d'or, plaque claire, anneau du centre, traits
+	frame.mid = CreateFrame("Frame", nil, frame)
+	frame.mid:SetAllPoints(frame)
+	frame.art.midRing = Atlas(frame.mid, "ring", "BACKGROUND", 0)
+	frame.art.midDisc = File(frame.mid, "roue_disque", "BACKGROUND", 2)
+	frame.art.midDisc:SetVertexColor(Color(Theme.ROW_ALT, 1))
+	frame.art.hub = Atlas(frame.mid, "hub", "BORDER", 0)
+	frame.art.close = Atlas(frame.mid, "close", "ARTWORK", 2)
+	frame.art.closeIcon = Atlas(frame.mid, "closeIcon", "ARTWORK", 4)
+	frame.art.recallIcon = frame.mid:CreateTexture(nil, "ARTWORK", nil, 4)
+	frame.art.recallIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	frame.art.recallIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	frame.art.recallIcon:Hide()
+	frame.art.pointer = Atlas(frame.mid, "pointer", "OVERLAY", 0)
+	-- la lumière du favori
+	frame.lightIn = Brush(frame, TEXTURES .. "roue_part_int")
+	frame.lineHost = frame.mid
+	frame.hasArt = frame.art.ring ~= nil and frame.art.midRing ~= nil
+	frame.hasLight = frame.hasArt and frame.lightOut ~= nil and frame.lightIn ~= nil
+	if not frame.hasArt then
+		-- repli : le dessin au trait, sur un disque sombre
+		for key, tex in pairs(frame.art) do if tex.Hide then tex:Hide() end end
+		frame.art = { disc = frame.art.disc }
+		frame.art.disc:Show()
+		frame.art.disc:SetVertexColor(Color(Theme.INK, Theme.SHADE.strong))
+	end
+	if frame.art.close then frame.art.close:Hide() end
 	if frame.art.pointer then frame.art.pointer:Hide() end
-	if frame.hasArt then frame.disc:Hide() end
+	-- le centre au trait (repli) : « Annuler »
+	frame.hub = frame.mid:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.hub:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	frame.hub:SetTextColor(Color(Theme.MUTED_LIGHT))
+	-- la plaque du nom
 	local plate = CreateFrame("Frame", nil, frame)
 	plate:SetSize(220, 44)
 	plate.bg = plate:CreateTexture(nil, "BACKGROUND")
@@ -148,14 +235,6 @@ function ns:ShamanWheelCanvas(parent, strata)
 	plate.sub:SetPoint("TOP", plate.name, "BOTTOM", 0, -3)
 	plate:Hide()
 	frame.plate = plate
-	frame.hub = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	frame.hub:SetPoint("CENTER", frame, "CENTER", 0, 0)
-	frame.hub:SetTextColor(Color(Theme.MUTED_LIGHT))
-	frame.focus = frame:CreateTexture(nil, "OVERLAY")
-	frame.focus:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-	frame.focus:SetBlendMode("ADD")
-	frame.focus:SetVertexColor(Color(Theme.GOLD_LIGHT))
-	frame.focus:Hide()
 	return frame
 end
 
@@ -163,6 +242,13 @@ local function IconAt(frame, index)
 	local icon = frame.icons[index]
 	if icon then return icon end
 	icon = CreateFrame("Frame", nil, frame)
+	-- le halo de l'icône visée : une texture de l'icône (au-dessus des lumières)
+	icon.halo = icon:CreateTexture(nil, "BACKGROUND")
+	icon.halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	icon.halo:SetBlendMode("ADD")
+	icon.halo:SetVertexColor(Color(Theme.SHINY))
+	icon.halo:SetPoint("CENTER")
+	icon.halo:Hide()
 	icon.tex = icon:CreateTexture(nil, "ARTWORK")
 	icon.tex:SetAllPoints()
 	icon.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
@@ -181,15 +267,17 @@ local function IconAt(frame, index)
 end
 
 -- Les traits : un pool par groupe (« base » redessiné avec la roue, « focus »
--- avec la part visée) ; un trait = une ligne du client (CreateLine)
+-- avec la part visée) ; un trait = une ligne du client (CreateLine), posée sur
+-- le cadre du milieu (frame.lineHost), même centre que le canevas
 local function Segment(frame, group, x1, y1, x2, y2, color, alpha, thickness, layer)
-	if type(frame.CreateLine) ~= "function" then return end
+	local host = frame.lineHost or frame
+	if type(host.CreateLine) ~= "function" then return end
 	local pool = frame.lines[group]
 	if not pool then pool = { used = 0 }; frame.lines[group] = pool end
 	pool.used = pool.used + 1
 	local line = pool[pool.used]
 	if not line then
-		line = frame:CreateLine(nil, layer or "BORDER")
+		line = host:CreateLine(nil, layer or "BORDER", nil, 2)
 		pool[pool.used] = line
 	end
 	line:SetThickness(thickness or 1)
@@ -223,23 +311,47 @@ local function Radial(frame, group, angle, r1, r2, color, alpha, thickness, laye
 	Segment(frame, group, x1, y1, x2, y2, color, alpha, thickness, layer)
 end
 
+-- Les niveaux des cadres (les lumières sont des cadres : ordre explicite)
+local function Levels(frame)
+	local base = frame:GetFrameLevel() or 1
+	if frame.lightOut then frame.lightOut:SetFrameLevel(base + 1) end
+	frame.mid:SetFrameLevel(base + 2)
+	if frame.lightIn then frame.lightIn:SetFrameLevel(base + 3) end
+	for _, icon in ipairs(frame.icons) do icon:SetFrameLevel(base + 4) end
+	frame.plate:SetFrameLevel(base + 6)
+	frame.baseLevel = base
+end
+
 -- Dessine les secteurs sur le canevas, à l'échelle `scale`
 function ns:ShamanWheelPaint(frame, sectors, scale)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
-	frame:SetSize(2 * w.outer * scale, 2 * w.outer * scale)
+	local count = #sectors
+	local _, rOuter = self:ShamanWheelRadii(sectors)
+	local rDead, rIn, rOut = w.dead * scale, w.inner * scale, rOuter * scale
+	frame:SetSize(2 * rOut, 2 * rOut)
+	frame.rOut = rOut
+	Levels(frame)
 	Clear(frame, "base")
 	Clear(frame, "focus")
-	local count = #sectors
-	local rDead, rIn, rOut = w.dead * scale, w.inner * scale, w.outer * scale
 	local art = frame.hasArt and frame.art or nil
+	local function Size(tex, d) if tex then tex:SetSize(d, d) end end
 	if art then
-		local function Size(tex, d) if tex then tex:SetSize(d, d) end end
-		Size(art.bg, 2 * rOut * 1.3)
-		Size(art.ring, 2 * rOut + 16 * scale)
-		Size(art.inner, 2 * rIn + 12 * scale)
-		Size(art.hub, 2 * rDead + 12 * scale)
+		local rim = ns.SHAMAN_WHEEL_RIM * scale
+		Size(art.bg, 2 * rOut * 1.45)
+		Size(art.ring, 2 * (rOut + rim) / 0.998)
+		Size(art.disc, 2 * rOut * 128 / 127)
+		Size(art.midRing, 2 * (rIn + 2.5 * scale) / 0.998)
+		Size(art.midDisc, 2 * rIn * 128 / 127)
+		Size(art.hub, 2 * rDead / 0.95)
+		Size(art.close, 2 * rDead / 0.945)
+		Size(art.closeIcon, 20 * scale)
+		Size(art.recallIcon, 24 * scale)
+		Size(frame.lightOut, 2 * rOut * 128 / 127)
+		Size(frame.lightIn, 2 * rIn * 64 / 63)
+		if art.pointer then art.pointer:SetSize(84 * rDead / 22.6, 84 * rDead / 22.6) end
 	else
+		Size(art and art.disc or frame.art.disc, 2 * rOut * 128 / 127)
 		-- les trois cercles : moyeu, limite des couronnes, bord
 		Arc(frame, "base", rDead, 0, 360, Theme.EDGE, 0.9)
 		Arc(frame, "base", rIn, 0, 360, Theme.EDGE, 0.9)
@@ -252,31 +364,45 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 		for q, sector in ipairs(sectors) do
 			local center = (q - 1) * span
 			local a1, a2 = center - span / 2, center + span / 2
-			-- l'arc de l'élément, au bord (sans l'habit du jeu : la couleur est
-			-- alors seulement sous les icônes)
+			-- sans l'habit du jeu : l'arc de l'élément au bord
 			if not art then
 				local tone = Theme.ELEMENT and Theme.ELEMENT[sector.element] or Theme.TEXT
 				Arc(frame, "base", rOut - 2 * scale, a1 + (count > 1 and 1.5 or 0), a2 - (count > 1 and 1.5 or 0), tone,
 					sector.locked and 0.35 or 0.95, 3 * scale)
 			end
 			-- la séparation des éléments (deux couronnes)
-			if count > 1 then Radial(frame, "base", a1, rDead + (art and 6 or 0) * scale, rOut - (art and 6 or 0) * scale, sepMain, sepMainA, 1.5) end
+			if count > 1 then Radial(frame, "base", a1, rDead + (art and 1 or 0) * scale, rOut, sepMain, sepMainA, 1.5) end
 			-- les séparations des totems (couronne extérieure)
 			local k = #sector.totems
 			if k > 1 then
 				for n = 1, k do
 					local b1 = count == 1 and ((n - 1) * 360 / k - 180 / k) or (a1 + (n - 1) * span / k)
 					if count == 1 or n > 1 then
-						Radial(frame, "base", b1, rIn + (art and 6 or 0) * scale, rOut - (art and 7 or 0) * scale, sepPart, sepPartA, 1)
+						Radial(frame, "base", b1, rIn + (art and 2.5 or 0) * scale, rOut, sepPart, sepPartA, 1)
 					end
 				end
 			end
 		end
 	end
-	-- le moyeu dit ce que fait un relâchement au centre
+	-- le centre : la croix (ou le Rappel totémique) ; au trait : « Annuler »
 	local recall = ns.shamanWheel and ns.shamanWheel.attrs and ns.shamanWheel.attrs.center == "recall"
-	frame.hub:SetText(recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
-	Shown(frame.hub, count > 0)
+	frame.recall = recall
+	if art then
+		frame.hub:Hide()
+		local icon = recall and self:ShamanSpellIcon(ns.SHAMAN_RECALL.spell) or nil
+		if art.recallIcon then
+			if icon then art.recallIcon:SetTexture(icon) end
+			Shown(art.recallIcon, recall and icon ~= nil and count > 0)
+		end
+		if art.closeIcon then Shown(art.closeIcon, not (recall and icon) and count > 0) end
+		for _, tex in ipairs({ art.closeIcon, art.recallIcon }) do
+			if tex then tex:SetDesaturated(true); tex:SetAlpha(0.6) end
+		end
+	else
+		frame.hub:SetText(recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
+		Shown(frame.hub, count > 0)
+	end
+	-- les icônes
 	for _, icon in ipairs(frame.icons) do icon:Hide() end
 	frame.places = self:ShamanWheelLayout(sectors, scale)
 	local posed = {}
@@ -284,7 +410,9 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 	for index, place in ipairs(frame.places) do
 		local icon = IconAt(frame, index)
 		local size = (place.fav and w.favIcon or w.icon) * scale
+		icon.size = size
 		icon:SetSize(size, size)
+		icon:SetFrameLevel((frame.baseLevel or 1) + 4)
 		local px, py = Polar(place.radius, place.angle)
 		icon:ClearAllPoints()
 		icon:SetPoint("CENTER", frame, "CENTER", px, py)
@@ -296,58 +424,79 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 		icon.ring:SetSize(size * 1.6, size * 1.6)
 		icon.ring:SetVertexColor(Color(Theme.ELEMENT and Theme.ELEMENT[place.element] or Theme.TEXT))
 		Shown(icon.ring, place.posed)
+		icon.halo:Hide()
 		icon.place = place
 		icon:Show()
 	end
-	frame.focus:Hide()
+	if frame.lightOut then frame.lightOut:Hide() end
+	if frame.lightIn then frame.lightIn:Hide() end
 	frame.plate:Hide()
 	frame.current = nil
 	frame.scaleUsed = scale
 end
 
--- Éclaire la part `part` (ou rien) ; `plateUp` : plaque au-dessus du disque
+-- Éclaire la part `part` ("fav<q>", "s<q>_<n>", "center", "recall" ou rien) ;
+-- `plateUp` : plaque au-dessus du disque
 function ns:ShamanWheelFocus(frame, part, plateUp)
 	if part == frame.current then return end
 	frame.current = part
+	local scale = frame.scaleUsed or 1
+	local art = frame.hasArt and frame.art or nil
 	local found
 	for _, icon in ipairs(frame.icons) do
-		if icon:IsShown() and icon.place and icon.place.part == part then found = icon end
+		local on = icon:IsShown() and icon.place and icon.place.part == part
+		if on then found = icon end
+		-- l'icône visée grossit (18 %) et passe au-dessus des autres
+		if icon.size then
+			local size = on and icon.size * 1.18 or icon.size
+			icon:SetSize(size, size)
+			icon.halo:SetSize(size * 1.7, size * 1.7)
+			Shown(icon.halo, on)
+			icon:SetFrameLevel((frame.baseLevel or 1) + (on and 5 or 4))
+		end
 	end
 	local plate = frame.plate
 	plate:ClearAllPoints()
-	if plateUp then plate:SetPoint("BOTTOM", frame, "TOP", 0, 6) else plate:SetPoint("TOP", frame, "BOTTOM", 0, -6) end
+	local gap = (ns.SHAMAN_WHEEL_RIM + 10) * scale
+	if plateUp then plate:SetPoint("BOTTOM", frame, "TOP", 0, gap) else plate:SetPoint("TOP", frame, "BOTTOM", 0, -gap) end
 	Clear(frame, "focus")
-	if frame.art and frame.art.wedge then frame.art.wedge:Hide() end
-	if frame.art and frame.art.pointer then frame.art.pointer:Hide() end
+	if frame.lightOut then frame.lightOut:Hide() end
+	if frame.lightIn then frame.lightIn:Hide() end
+	if art and art.pointer then art.pointer:Hide() end
+	if art and art.close then art.close:Hide() end
+	-- le centre visé : la croix (ou le Rappel) s'allume, la plaque le dit
+	local center = part == "center" or part == "recall"
+	if art then
+		for _, tex in ipairs({ art.closeIcon, art.recallIcon }) do
+			if tex then tex:SetDesaturated(not center); tex:SetAlpha(center and 1 or 0.6) end
+		end
+	end
+	if center then
+		if art and art.close then art.close:Show() end
+		plate.name:SetText(frame.recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
+		plate.sub:SetText("")
+		plate:SetWidth(160)
+		plate:Show()
+		return
+	end
 	if not found then
-		frame.focus:Hide()
 		plate:Hide()
 		return
 	end
 	local p = found.place
-	local wedge, pointer = frame.hasArt and frame.art.wedge, frame.hasArt and frame.art.pointer
-	if wedge and p.a1 then
-		-- le coin pointe vers la droite, sa pointe au bord gauche : posé au
-		-- milieu du rayon visé, tourné vers la part (0 = haut, sens horaire)
-		local scale = frame.scaleUsed or 1
-		local mid, width = (p.a1 + p.a2) / 2, math.min(p.a2 - p.a1, 150)
-		local length = p.r2 + 4 * scale
-		local height = math.max(24 * scale, length * 2 * math.tan(math.rad(width / 2)) * 0.84)
-		local cx, cy = Polar(length / 2, mid)
-		wedge:ClearAllPoints()
-		wedge:SetPoint("CENTER", frame, "CENTER", cx, cy)
-		wedge:SetSize(length, height)
-		if wedge.SetRotation then wedge:SetRotation(-math.rad(mid - 90)) end
-		wedge:Show()
-		if pointer then
-			local px, py = Polar(ns.SHAMAN_WHEEL.outer * scale + 8 * scale, mid)
-			pointer:ClearAllPoints()
-			pointer:SetPoint("CENTER", frame, "CENTER", px, py)
-			pointer:SetSize(40 * scale, 40 * scale)
-			if pointer.SetRotation then pointer:SetRotation(-math.rad(mid - 90)) end
-			pointer:Show()
+	if frame.hasLight then
+		-- la case, et elle seule : balayage figé, deux traits sur ses côtés
+		Light(p.fav and frame.lightIn or frame.lightOut, p.a1, p.a2)
+		if p.a2 - p.a1 < 359.9 then
+			Radial(frame, "focus", p.a1, p.r1, p.r2, Theme.SHINY, 0.9, 1.5, "ARTWORK")
+			Radial(frame, "focus", p.a2, p.r1, p.r2, Theme.SHINY, 0.9, 1.5, "ARTWORK")
+		end
+		if art.pointer and art.pointer.SetRotation then
+			art.pointer:SetRotation(math.rad(90 - (p.a1 + p.a2) / 2))
+			art.pointer:Show()
 		end
 	elseif p.a1 then
+		-- repli au trait : le contour doré de la part
 		local gold = Theme.GOLD_LIGHT
 		Arc(frame, "focus", p.r1, p.a1, p.a2, gold, 1, 2, "OVERLAY")
 		Arc(frame, "focus", p.r2, p.a1, p.a2, gold, 1, 2, "OVERLAY")
@@ -356,17 +505,22 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 			Radial(frame, "focus", p.a2, p.r1, p.r2, gold, 1, 2, "OVERLAY")
 		end
 	end
-	frame.focus:ClearAllPoints()
-	frame.focus:SetPoint("CENTER", found, "CENTER")
-	local size = found:GetWidth() * 1.7
-	frame.focus:SetSize(size, size)
-	frame.focus:Show()
-	local name, sub = self:ShamanWheelPlateText(found.place)
+	local name, sub = self:ShamanWheelPlateText(p)
 	plate.name:SetText(name)
 	plate.sub:SetText(sub)
-	plate.sub:SetTextColor(Color(Theme.ELEMENT and Theme.ELEMENT[found.place.element] or Theme.TEXT))
+	plate.sub:SetTextColor(Color(Theme.ELEMENT and Theme.ELEMENT[p.element] or Theme.TEXT))
 	plate:SetWidth(math.max(160, (plate.name:GetStringWidth() or 0) + 28, (plate.sub:GetStringWidth() or 0) + 20))
 	plate:Show()
+end
+
+-- La part visée à (dx, dy) du centre : celle de l'extrait sécurisé, ou
+-- "center" dans le moyeu
+function ns:ShamanWheelPartAt(dx, dy, attrs)
+	local part = ns.ShamanWheelPick(dx, dy, AttrReader(attrs))
+	if part then return part end
+	local dead = attrs and attrs.dead or 0
+	if (attrs and (attrs.sectors or 0) > 0) and math.sqrt(dx * dx + dy * dy) < dead then return "center" end
+	return nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -402,7 +556,7 @@ function ns:ShamanWheelTrack()
 	if not frame or not frame:IsShown() then return end
 	local cx, cy = GetCursorPosition()
 	local s = UIParent:GetEffectiveScale()
-	local part = ns.ShamanWheelPick(cx / s - frame.cx, cy / s - frame.cy, AttrReader(ns.shamanWheel.attrs)) or nil
+	local part = self:ShamanWheelPartAt(cx / s - frame.cx, cy / s - frame.cy, ns.shamanWheel.attrs)
 	self:ShamanWheelFocus(frame, part, frame.cy < UIParent:GetHeight() * 0.3)
 end
 

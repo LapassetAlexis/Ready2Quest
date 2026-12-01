@@ -244,8 +244,9 @@ do
 
 	-- la plaque : nom, élément, effet en quelques mots
 	local name, sub = NS:ShamanWheelPlateText({ element = "earth", fav = true, totem = { key = "stoneskin", name = "Totem X" } })
-	Check("[ROUE] plaque : nom, élément, effet, favori", name == "Totem X" and sub:find("Terre", 1, true) == 1
-		and sub:find(NS.L.SHAMAN_FX_stoneskin, 1, true) ~= nil and sub:find(NS.L.SHAMAN_WHEEL_FAV, 1, true) ~= nil)
+	Check("[ROUE] plaque : nom ; « Favori » en tête, puis l'élément et l'effet", name == "Totem X"
+		and sub:find(NS.L.SHAMAN_WHEEL_FAV_TITLE, 1, true) == 1 and sub:find("Terre", 1, true) ~= nil
+		and sub:find(NS.L.SHAMAN_FX_stoneskin, 1, true) ~= nil)
 	local missing = {}
 	for _, element in ipairs(NS.SHAMAN_ELEMENTS) do
 		for _, totem in ipairs(NS.SHAMAN_TOTEMS[element]) do
@@ -369,35 +370,117 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- 4b. L'habit du jeu (atlas du client) et son repli au trait
+-- 4b. Bêta 4 : l'habit du jeu, la case visée éclairée par un balayage figé,
+-- les rayons qui suivent la case la plus étroite ; repli au trait
 -- ---------------------------------------------------------------------------
 do
-	Say("-- chamane : la roue, images du jeu")
-	local savedTex = rawget(_G, "C_Texture")
-	local sectors = { { element = "earth", totems = { { key = "a", name = "A" }, { key = "b", name = "B" }, { key = "c", name = "C" } } },
-		{ element = "fire", totems = { { key = "d", name = "D" } } } }
-	sectors[1].fav, sectors[2].fav = sectors[1].totems[1], sectors[2].totems[1]
+	Say("-- chamane : la roue, sélection (bêta 4)")
+	-- rayons : 4 totems par élément à 4 éléments -> inchangé ; 5 -> 155 ; 6 -> 179
+	local function Sectors(n, k)
+		local list = {}
+		for q = 1, n do
+			local totems = {}
+			for i = 1, k do totems[i] = { key = "t" .. q .. i, name = "T" } end
+			list[q] = { element = NS.SHAMAN_ELEMENTS[q], totems = totems, fav = totems[1] }
+		end
+		return list
+	end
+	local _, r4 = NS:ShamanWheelRadii(Sectors(4, 4))
+	local i5, r5 = NS:ShamanWheelRadii(Sectors(4, 5))
+	local i6, r6 = NS:ShamanWheelRadii(Sectors(4, 6))
+	local overlap = {}
+	for n = 1, 4 do
+		for k = 1, 6 do
+			local sectors = Sectors(n, k)
+			local rIcon = NS:ShamanWheelRadii(sectors)
+			local narrow = (360 / n) / k
+			if n * k > 1 and 2 * rIcon * math.sin(math.rad(math.min(narrow, 179) / 2)) < NS.SHAMAN_WHEEL.icon + 4 - 1e-6 then
+				overlap[#overlap + 1] = n .. "x" .. k
+			end
+		end
+	end
+	Check("[ROUE] rayons : la couronne du bord grandit avec la case la plus étroite (152, 155, 179) ; aucune icône ne chevauche sa voisine",
+		r4 == 152 and r5 == 155 and math.abs(i5 - 121.5) < 0.5 and r6 == 179 and math.abs(i6 - 145.6) < 0.2 and #overlap == 0,
+		r4 .. " " .. r5 .. " " .. r6 .. " " .. table.concat(overlap, ","))
+
+	-- l'habit du jeu et le balayage (cadres Cooldown simulés)
+	local savedTex, savedCreate, savedTime = rawget(_G, "C_Texture"), _G.CreateFrame, rawget(_G, "GetTime")
 	_G.C_Texture = { GetAtlasInfo = function() return { width = 1 } end }
+	_G.GetTime = function() return 1000 end
+	_G.CreateFrame = function(kind, ...)
+		local f = savedCreate(kind == "Cooldown" and "Frame" or kind, ...)
+		if kind == "Cooldown" then
+			f.kind = "Cooldown"
+			function f:SetSwipeTexture(t) self.swipe = t end
+			function f:SetSwipeColor(...) self.swipeColor = { ... } end
+			function f:SetReverse(v) self.reverse = v end
+			function f:SetDrawEdge() end
+			function f:SetDrawBling() end
+			function f:SetHideCountdownNumbers(v) self.noNumbers = v end
+			function f:Pause() self.paused = true end
+			function f:SetCooldown(start, duration) self.start, self.duration = start, duration end
+		end
+		return f
+	end
+	local two = { { element = "earth", totems = { { key = "a", name = "A" }, { key = "b", name = "B" }, { key = "c", name = "C" } } },
+		{ element = "fire", totems = { { key = "d", name = "D" } } } }
+	two[1].fav, two[2].fav = two[1].totems[1], two[2].totems[1]
 	local canvas = NS:ShamanWheelCanvas(UIParent)
-	NS:ShamanWheelPaint(canvas, sectors, 1)
-	local ring = canvas.art.ring
+	NS:ShamanWheelPaint(canvas, two, 1)
+	local art = canvas.art
+	local ringOk = canvas.hasArt and canvas.hasLight and art.ring.atlas == "specdial_outer_titanlinering"
+		and math.abs(art.ring:GetWidth() - 2 * (152 + 5) / 0.998) < 1e-6 and art.disc:GetWidth() > 300
+		and canvas.lightOut.swipe:find("roue_part_ext", 1, true) and canvas.lightOut.reverse == true
+		and canvas.lightOut.noNumbers == true and canvas.lightOut.noCooldownCount == true
+	-- totem visé : s1_2 (Terre, 3 parts sur 180° : -30 à 30)
 	NS:ShamanWheelFocus(canvas, "s1_2", false)
-	local wedge, pointer = canvas.art.wedge, canvas.art.pointer
-	-- la part s1_2 (Terre, deuxième de trois) : milieu à 0° (haut) -> rotation de +90°
-	local okArt = canvas.hasArt and ring and ring.atlas == "specdial_outer_titanlinering" and not canvas.disc:IsShown()
-		and wedge and wedge:IsShown() and math.abs((wedge.rotation or 0) - math.rad(90)) < 1e-6
-		and pointer and pointer:IsShown() and (canvas.lines.focus == nil or canvas.lines.focus.used == 0)
+	local out, inn = canvas.lightOut, canvas.lightIn
+	local icon
+	for _, i in ipairs(canvas.icons) do if i.place and i.place.part == "s1_2" then icon = i end end
+	local totemLit = out:IsShown() and not inn:IsShown() and math.abs(out.rotation - math.rad(330)) < 1e-9
+		and math.abs((1000 - out.start) / out.duration - 60 / 360) < 1e-9 and out.paused
+		and math.abs(icon:GetWidth() - 34 * 1.18) < 1e-6 and icon.halo:IsShown() and art.pointer:IsShown()
+		and canvas.lines.focus.used == 2
+	-- favori visé : fav1 (secteur de 180° : -90 à 90) ; la lumière du milieu
+	NS:ShamanWheelFocus(canvas, "fav1", false)
+	local favLit = inn:IsShown() and not out:IsShown() and math.abs(inn.rotation - math.rad(270)) < 1e-9
+		and math.abs((1000 - inn.start) / inn.duration - 0.5) < 1e-9 and canvas.plate.sub:GetText():find(NS.L.SHAMAN_WHEEL_FAV_TITLE, 1, true) == 1
+		and math.abs(icon:GetWidth() - 34) < 1e-6
+	-- le centre : aucune lumière, la croix s'allume, la plaque dit « Annuler »
+	NS:ShamanWheelFocus(canvas, "center", false)
+	local centerOk = not out:IsShown() and not inn:IsShown() and art.close:IsShown() and not art.pointer:IsShown()
+		and canvas.plate.name:GetText() == NS.L.SHAMAN_WHEEL_CANCEL
+	-- un seul élément, favori : le tour entier (presque : 99,99 %)
+	local one = { two[1] }
+	NS:ShamanWheelPaint(canvas, one, 1)
+	NS:ShamanWheelFocus(canvas, "fav1", false)
+	local full = math.abs((1000 - inn.start) / inn.duration - 0.9999) < 1e-9
+	-- /r2q roue sens : le balayage tourne dans l'autre sens
+	local printed
+	local savedPrint = NS.Print
+	NS.Print = function(_, msg) printed = msg end
+	NS.EXTRA_COMMANDS.roue(NS, "sens")
+	NS:ShamanWheelPaint(canvas, two, 1)
+	NS:ShamanWheelFocus(canvas, "s1_2", false)
+	local flipped = math.abs(out.rotation + math.rad(330)) < 1e-9 and printed and printed:find("-1", 1, true)
+	NS.EXTRA_COMMANDS.roue(NS, "sens")
+	NS.Print = savedPrint
+	_G.CreateFrame, _G.GetTime = savedCreate, savedTime
+	-- sans atlas : le dessin au trait (contour de la part)
 	_G.C_Texture = nil
 	local plain = NS:ShamanWheelCanvas(UIParent)
-	NS:ShamanWheelPaint(plain, sectors, 1)
+	NS:ShamanWheelPaint(plain, two, 1)
 	NS:ShamanWheelFocus(plain, "s1_2", false)
 	_G.C_Texture = savedTex
-	Check("[ROUE] habit du jeu : fond, anneaux et part visée (coin lumineux tourné, flèche) par atlas du client ; sans atlas : le dessin au trait",
-		okArt and not plain.hasArt and plain.lines.focus and plain.lines.focus.used > 0,
-		table.concat({ tostring(canvas.hasArt), tostring(ring and ring.atlas), tostring(canvas.disc:IsShown()),
-			tostring(wedge and wedge:IsShown()), tostring(pointer and pointer:IsShown()),
-			tostring(canvas.lines.focus and canvas.lines.focus.used), tostring(plain.hasArt), tostring(plain.disc:IsShown()),
-			tostring(plain.lines.focus and plain.lines.focus.used) }, " "))
+	Check("[ROUE] habit du jeu : bord doré réduit à 5 points par notre disque, lumières par balayage figé (pas de chiffres, OmniCC écarté)", ringOk)
+	Check("[ROUE] totem visé : sa case seule éclairée (rotation = début de la case, part = sa largeur), deux traits, icône +18 %, halo, flèche",
+		totemLit, tostring(out.rotation) .. " " .. tostring(out.start))
+	Check("[ROUE] favori visé : la lumière du milieu, « Favori » en tête de la plaque ; l'icône du totem revient à sa taille", favLit)
+	Check("[ROUE] centre visé : aucune lumière, la croix s'allume, « Annuler » sur la plaque", centerOk)
+	Check("[ROUE] un seul élément : le favori balaie le tour entier (99,99 %)", full)
+	Check("[ROUE] /r2q roue sens : le balayage tourne dans l'autre sens (diagnostic)", flipped and NS:DB().shamanWheelSweep == 1)
+	Check("[ROUE] sans atlas : le dessin au trait (contour de la part visée)", not plain.hasArt and plain.lines.focus
+		and plain.lines.focus.used > 4)
 end
 
 -- ---------------------------------------------------------------------------

@@ -159,6 +159,9 @@ ALLOWED_IMAGES = {
     "QuestCompanion/Textures/logo.tga", "QuestCompanion/Textures/logo_petit.tga",
     "Ready2Quest/Textures/logo.tga", "Ready2Quest/Textures/logo_petit.tga",
     "QuestCompanion/Textures/logo_glyphe.tga", "Ready2Quest/Textures/logo_glyphe.tga",
+    # R2Q 2.2.0 : la roue des totems (tools/gen_ui_assets.py, formes à nous)
+    "Ready2Quest/Textures/roue_disque.tga", "Ready2Quest/Textures/roue_part_ext.tga",
+    "Ready2Quest/Textures/roue_part_int.tga",
 }
 UI_ASSETS = ("cadre", "ombre", "coin", "plaque", "creux", "lueur_ligne", "lueur_point", "vignette", "anneau",
              # QC 3.6.0 : fonds et cadres de la fiche de dresseur

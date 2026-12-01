@@ -38,6 +38,8 @@ local FR = {
 	SHAMAN_WHEEL_LATER   = "Pas pendant un combat : la roue se règle après.",
 	SHAMAN_WHEEL_RECALL  = "Rappel totémique",
 	SHAMAN_WHEEL_CANCEL  = "Annuler",
+	SHAMAN_WHEEL_FAV_TITLE = "Favori",
+	SHAMAN_WHEEL_SWEEP   = "Roue des totems : sens du balayage %s (diagnostic de la bêta).",
 	SHAMAN_FX_strength   = "augmente la Force du groupe",
 	SHAMAN_FX_stoneskin  = "réduit les dégâts de mêlée subis",
 	SHAMAN_FX_earthbind  = "ralentit les ennemis autour",
@@ -77,6 +79,8 @@ local EN = {
 	SHAMAN_WHEEL_LATER   = "Not in combat: the wheel is set up afterwards.",
 	SHAMAN_WHEEL_RECALL  = "Totemic Recall",
 	SHAMAN_WHEEL_CANCEL  = "Cancel",
+	SHAMAN_WHEEL_FAV_TITLE = "Favourite",
+	SHAMAN_WHEEL_SWEEP   = "Totem wheel: sweep direction %s (beta diagnostic).",
 	SHAMAN_FX_strength   = "raises the group's Strength",
 	SHAMAN_FX_stoneskin  = "reduces melee damage taken",
 	SHAMAN_FX_earthbind  = "slows enemies around it",
@@ -308,7 +312,8 @@ function ns:ShamanWheelAttributes(sectors, scale)
 	local recall = db.shamanWheelCenter == "recall" and self:ShamanSpellName(ns.SHAMAN_RECALL.spell) or nil
 	if recall and not self:ShamanKnows(ns.SHAMAN_RECALL.spell) then recall = nil end
 	local owner = { sectors = #sectors, dead = w.dead * scale, inner = w.inner * scale,
-		reach = (w.outer + w.margin) * scale, atcursor = db.shamanWheelAtCursor ~= false,
+		reach = ((self.ShamanWheelRadii and select(2, self:ShamanWheelRadii(sectors)) or w.outer)
+			+ (ns.SHAMAN_WHEEL_RIM or 0) + w.margin) * scale, atcursor = db.shamanWheelAtCursor ~= false,
 		center = recall and "recall" or nil }
 	local button = { ["type-recall"] = recall and "spell" or nil, ["spell-recall"] = recall }
 	for q = 1, 4 do
@@ -489,7 +494,15 @@ end
 
 -- /r2q roue : la page de réglage
 ns.EXTRA_COMMANDS = ns.EXTRA_COMMANDS or {}
-ns.EXTRA_COMMANDS.roue = function(self)
+ns.EXTRA_COMMANDS.roue = function(self, rest)
+	-- 2.2.0 bêta 4 : /r2q roue sens inverse le sens du balayage de la case
+	-- visée (le jeu ne dit pas dans quel sens un Cooldown tourne)
+	if tostring(rest or ""):lower():find("^sens") or tostring(rest or ""):lower():find("^sweep") then
+		local db = self:DB()
+		db.shamanWheelSweep = (db.shamanWheelSweep == -1) and 1 or -1
+		self:Print(self:F("SHAMAN_WHEEL_SWEEP", tostring(db.shamanWheelSweep)))
+		return
+	end
 	if self.SelectOptionsPage then
 		if self.ToggleOptions and not (self.optionsFrame and self.optionsFrame:IsShown()) then self:ToggleOptions() end
 		self:SelectOptionsPage("classe")

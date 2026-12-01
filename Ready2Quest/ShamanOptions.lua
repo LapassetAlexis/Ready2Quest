@@ -232,7 +232,7 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		local s = frame.canvas:GetEffectiveScale()
 		local px, py = frame.canvas:GetCenter()
 		if not (cx and px) then return end
-		local part = ns.ShamanWheelPick(cx / s - px, cy / s - py, ns.ShamanWheelAttrReader(frame.attrs)) or nil
+		local part = ns:ShamanWheelPartAt(cx / s - px, cy / s - py, frame.attrs)
 		ns:ShamanWheelFocus(frame.canvas, part, true)
 		frame.canvas.plate:ClearAllPoints()
 		frame.canvas.plate:SetPoint("BOTTOM", frame, "BOTTOM", 0, 2)
@@ -458,7 +458,8 @@ function ns:ShamanWheelOptionsPaint()
 	-- l'aperçu : le contenu tel que la roue le montrera, réduit à la case
 	local preview = block.preview
 	local sectors = (db.shamanWheel ~= false) and self:ShamanWheelContent() or {}
-	local scale = (PREVIEW / 2 - 4) / ns.SHAMAN_WHEEL.outer
+	local _, rOuter = self:ShamanWheelRadii(sectors)
+	local scale = (PREVIEW / 2 - 4) / (rOuter + (ns.SHAMAN_WHEEL_RIM or 0))
 	self:ShamanWheelPaint(preview.canvas, sectors, scale)
 	preview.attrs = self:ShamanWheelAttributes(sectors, scale)
 end

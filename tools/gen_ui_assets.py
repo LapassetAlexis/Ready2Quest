@@ -55,6 +55,16 @@ du carré de coin (19 px) : le texte de la fiche ne se pose jamais dessus.
   fiche_zones_or.tga   256x128 fond : carte dorée (courbes de niveau, route, zones)
   fiche_repertoire.tga 256x128 fond : carnet d'adresses (lignes, reliure, onglets)
 
+Ready2Quest 2.2.0 (bêta 4) : la roue des totems du chamane, écrites dans
+Ready2Quest/Textures/ (propres à Ready2Quest, pas au socle). Blanches, seul
+l'alpha porte la forme ; la couleur vient des jetons du thème (SetVertexColor,
+SetSwipeColor). Profil : docs/r2q-chamane, spec de la sélection bêta 4.
+
+  roue_disque.tga    256x256 disque de rayon 127, bord adouci sur un texel
+  roue_part_ext.tga  256x256 lumière d'une case du bord : voile qui monte vers
+                     le bord, arc clair, rien sous la couronne intérieure
+  roue_part_int.tga  128x128 la même pour le favori (couronne du milieu)
+
 Les fonds sont étirés sur la fiche (environ 780 x 470 px) : les formes sont
 dessinées en coordonnées d'écran (sx, sy) pour ne pas être déformées.
 
@@ -713,6 +723,56 @@ def card_directory():
     return card_pixels(shade)
 
 
+# ---------------------------------------------------------------------------
+# Ready2Quest 2.2.0 : la roue des totems (balayage de recharge figé)
+# ---------------------------------------------------------------------------
+def _smooth(u):
+    u = max(0.0, min(1.0, u))
+    return u * u * (3 - 2 * u)
+
+
+def roue_disque(size=256):
+    half = size / 2
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            d = math.hypot(x + 0.5 - half, y + 0.5 - half)
+            pixels.append(grey(1.0, max(0.0, min(1.0, half - 0.5 - d))))
+    return size, size, pixels
+
+
+def roue_lumiere(size, rho0, floor, arc, fade):
+    half = size / 2
+    scale = half - 1
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            d = math.hypot(x + 0.5 - half, y + 0.5 - half)
+            rho = d / scale
+            edge = max(0.0, min(1.0, (1 - rho) * scale + 0.5))
+            veil = 0.10 + 0.22 * max(0.0, min(1.0, (rho - rho0) / (1 - arc - rho0))) ** 1.6
+            if rho >= 1 - arc:
+                alpha = 0.95 * edge
+            elif rho >= 1 - arc - fade:
+                u = _smooth((rho - (1 - arc - fade)) / fade)
+                alpha = veil + (0.95 - veil) * u
+            elif rho >= floor:
+                alpha = veil
+            else:
+                # un texel de fondu sous le plancher
+                alpha = veil * max(0.0, 1 - (floor - rho) * scale)
+            pixels.append(grey(1.0, alpha * edge if rho < 1 - arc else alpha))
+    return size, size, pixels
+
+
+def roue_part_ext():
+    return roue_lumiere(256, 86 / 152, 0.45, 4 / 152, 2 / 152)
+
+
+def roue_part_int():
+    return roue_lumiere(128, 30 / 86, 30 / 86, 3 / 86, 2 / 86)
+
+
 ASSETS = [("cadre", cadre), ("ombre", ombre), ("coin", coin), ("plaque", plaque), ("creux", creux),
           ("lueur_ligne", lueur_ligne), ("lueur_point", lueur_point), ("vignette", vignette), ("anneau", anneau),
           ("fiche_registre", fiche_registre), ("fiche_atlas", fiche_atlas), ("fiche_renom", fiche_renom),
@@ -724,16 +784,20 @@ ASSETS = [("cadre", cadre), ("ombre", ombre), ("coin", coin), ("plaque", plaque)
           ("fiche_huit", card_eight), ("fiche_prisme", card_prism),
           ("fiche_zoologie", card_zoology), ("fiche_zones_or", card_gold_zones), ("fiche_repertoire", card_directory)]
 
+# propres à Ready2Quest (Ready2Quest/Textures/)
+R2Q_OUT = os.path.join(ROOT, "Ready2Quest", "Textures")
+R2Q_ASSETS = [("roue_disque", roue_disque), ("roue_part_ext", roue_part_ext), ("roue_part_int", roue_part_int)]
+
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     preview = argv[1] if len(argv) > 1 and argv[0] == "--png" else None
     os.makedirs(OUT, exist_ok=True)
     total = 0
-    for name, draw in ASSETS:
+    for out, name, draw in [(OUT, n, d) for n, d in ASSETS] + [(R2Q_OUT, n, d) for n, d in R2Q_ASSETS]:
         width, height, pixels = draw()
         data = tga(width, height, pixels)
-        with open(os.path.join(OUT, name + ".tga"), "wb") as handle:
+        with open(os.path.join(out, name + ".tga"), "wb") as handle:
             handle.write(data)
         total += len(data)
         if preview:
