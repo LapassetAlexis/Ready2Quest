@@ -7,6 +7,7 @@
 - **Ma classe › Roue des totems** (nouvelle entrée de la colonne des réglages, pour le chamane) : l'aperçu de la roue, la touche (Changer, Retirer), ouvrir sous le curseur ou au centre, la taille, « relâcher au centre » (rien, ou le Rappel totémique), l'ajout des nouveaux totems ; dessous, une colonne par élément : case = dans la roue, rond = favori, totems pas encore appris grisés avec leur niveau. Le contenu est gardé par personnage. `/r2q roue` ouvre la page.
 - **Nouveau totem appris** : il entre seul dans la roue, sans plafond par élément (réglage « Ajouter seul les nouveaux totems », actif par défaut ; coupé, une ligne le propose). Les totems laissés dehors par les premières bêtas y entrent une fois.
 - La touche se choisit aussi dans le menu Raccourcis du jeu, section Ready2Quest.
+- **Correctif « Tout apprendre »** : chez le maître, le bouton passait sous la liste des sorts quand il se pose au-dessus de « S'entraîner » ; il reste maintenant devant.
 - `/r2q diag chamane` : un relevé de ce que le jeu laisse lire (totems posés, arme, bouclier, recharges, mana), refait de lui-même au combat suivant.
 
 *English:* Shaman totem wheel: hold the key, aim, release (release at the centre to cancel); one sector per element, short move for the element's favourite, long move for the aimed totem, works in combat. New My class › Totem wheel settings page (key, size, centre action, totems per element, favourite), per character; `/r2q roue`. `/r2q diag chamane` reports what the game lets an addon read.

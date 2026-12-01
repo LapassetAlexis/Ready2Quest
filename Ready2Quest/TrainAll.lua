@@ -300,7 +300,28 @@ function ns:TrainAllPlace(button, count, total)
 			button:SetPoint("RIGHT", train, "LEFT", -ns.TRAINALL_GAP_TRAIN, 0)
 		end
 	end
+	self:TrainAllLayer(button, parent)
 	return mode
+end
+
+-- 2.2.0 : dans la fenêtre du maître de Forever, la liste des sorts
+-- (ClassTrainerFrame.ScrollBox) est dans la strate HIGH ; posé au-dessus de
+-- « S'entraîner », le bouton passait dessous. Il prend la strate de la liste,
+-- un cran au-dessus d'elle.
+function ns:TrainAllLayer(button, parent)
+	local box = type(parent) == "table" and parent.ScrollBox or nil
+	if type(box) ~= "table" or type(box.GetFrameStrata) ~= "function" then return false end
+	local ok, strata = pcall(box.GetFrameStrata, box)
+	strata = ok and Plain(strata) or nil
+	if type(strata) ~= "string" then return false end
+	local okLevel, level = pcall(box.GetFrameLevel, box)
+	level = okLevel and tonumber(Plain(level)) or nil
+	if button.layerStrata ~= strata or button.layerLevel ~= level then
+		button.layerStrata, button.layerLevel = strata, level
+		if button.SetFrameStrata then button:SetFrameStrata(strata) end
+		if level and button.SetFrameLevel then button:SetFrameLevel(level + 10) end
+	end
+	return true
 end
 
 -- Le libellé (« Tout apprendre (1 po 20 pa) »), la place et l'état ; posés seulement s'ils changent

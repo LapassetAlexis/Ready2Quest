@@ -152,6 +152,16 @@ do
 	button = Open(Price(0, 5, 40), 120, 18008)
 	Check("[TRN] la capture (1 po 80 pa 8 pc, 5 pa 40 pc) : rien ne tient à côté, le bouton passe au-dessus",
 		button.mode == "above" and Clear(button, MONEY_LEFT + 120) and button.on == true, button.mode)
+	-- 2.2.0 : la liste des sorts du maître de Forever est en strate HIGH ; le
+	-- bouton prend sa strate, un cran au-dessus, pour ne plus passer dessous
+	local box = CreateFrame("Frame")
+	function box:GetFrameStrata() return "HIGH" end
+	box:SetFrameLevel(7)
+	_G.ClassTrainerFrame.ScrollBox = box
+	NS:TrainAllLayer(button, _G.ClassTrainerFrame)
+	_G.ClassTrainerFrame.ScrollBox = nil
+	Check("[TRN] au-dessus de la liste des sorts (strate HIGH du maître de Forever) : même strate, un niveau plus haut",
+		button.strata == "HIGH" and button:GetFrameLevel() == 17)
 
 	-- tous les prix, toutes les largeurs d'argent, les deux langues : jamais de recouvrement
 	local bad = {}
