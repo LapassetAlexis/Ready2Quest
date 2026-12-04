@@ -433,14 +433,18 @@ function ns:ShamanWheelOptionsPaint()
 	block.cursorRow.toggle:SetChecked(db.shamanWheelAtCursor ~= false)
 	block.autoRow.toggle:SetChecked(db.shamanWheelAutoAdd ~= false)
 	block.sizeRow.slider:SetValue(tonumber(db.shamanWheelScale) or 100)
-	local recallKnown = self:ShamanKnows(ns.SHAMAN_RECALL.spell)
-	block.centerRow.dropdown:SetOptions({
-		{ value = "none", label = L.OPT_SHAMAN_WHEEL_CENTER_NONE },
-		{ value = "recall", label = (self:ShamanSpellName(ns.SHAMAN_RECALL.spell) or L.SHAMAN_WHEEL_RECALL)
-			.. (recallKnown and "" or (" (" .. self:F("OPT_SHAMAN_WHEEL_LEVEL", ns.SHAMAN_RECALL.level) .. ")")),
-			disabled = not recallKnown },
-	})
-	block.centerRow.dropdown:SetValue(db.shamanWheelCenter == "recall" and "recall" or "none")
+	-- le centre : rien, le Rappel totémique ou (bêta 8) l'Appel des éléments
+	local options = { { value = "none", label = L.OPT_SHAMAN_WHEEL_CENTER_NONE } }
+	for _, key in ipairs({ "recall", "call" }) do
+		local spec = ns.SHAMAN_CENTER_SPELLS[key]
+		local known = self:ShamanKnows(spec.spell)
+		options[#options + 1] = { value = key,
+			label = (self:ShamanSpellName(spec.spell) or (key == "call" and L.SHAMAN_WHEEL_CALL or L.SHAMAN_WHEEL_RECALL))
+				.. (known and "" or (" (" .. self:F("OPT_SHAMAN_WHEEL_LEVEL", spec.level) .. ")")),
+			disabled = not known }
+	end
+	block.centerRow.dropdown:SetOptions(options)
+	block.centerRow.dropdown:SetValue(ns.SHAMAN_CENTER_SPELLS[db.shamanWheelCenter or "none"] and db.shamanWheelCenter or "none")
 	block.farRow.dropdown:SetOptions({
 		{ value = 0, label = L.OPT_SHAMAN_WHEEL_FAR_NEVER },
 		{ value = 40, label = L.OPT_SHAMAN_WHEEL_FAR_NEAR },

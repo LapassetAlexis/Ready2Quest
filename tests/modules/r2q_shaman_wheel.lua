@@ -277,6 +277,15 @@ do
 	Check("[ROUE] contenu réglé : ordre d'utilité gardé, favori choisi", content[1].totems[1].key == "strength"
 		and content[1].fav.key == "earthbind")
 
+	-- bêta 8 : l'Appel des éléments au centre (connu), à la place du Rappel
+	NS:DB().shamanWheelCenter = "call"
+	local oc1 = NS:ShamanWheelAttributes(content, 1)
+	known[66842] = true
+	local oc2, bc2 = NS:ShamanWheelAttributes(content, 1)
+	known[66842] = nil
+	NS:DB().shamanWheelCenter = nil
+	Check("[ROUE] centre : l'Appel des éléments au réglage, s'il est appris (même part « recall » pour l'extrait)",
+		oc1.center == nil and oc2.center == "recall" and bc2["spell-recall"] == "Totem 66842")
 	-- relâcher au centre : le Rappel totémique (connu)
 	NS:DB().shamanWheelCenter = "recall"
 	local o1 = NS:ShamanWheelAttributes(content, 1)

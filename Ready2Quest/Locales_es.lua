@@ -585,6 +585,7 @@ ns.RegisterLocaleStrings("es", {
 	["SHAMAN_WHEEL_LATER"] = "No durante un combate: la rueda se ajusta después.",
 	["SHAMAN_WHEEL_RECALL"] = "Retirada totémica",
 	["SHAMAN_WHEEL_CANCEL"] = "Cancelar",
+	["SHAMAN_WHEEL_CALL"] = "Llamada de los elementos",
 	["SHAMAN_WHEEL_FAV_TITLE"] = "Favorito",
 	["SHAMAN_WHEEL_CANCEL_HELP"] = "o clic derecho, o Escape, en cualquier momento",
 	["SHAMAN_WHEEL_RECALL_HELP"] = "clic derecho o Escape: cancelar",

@@ -37,6 +37,7 @@ local FR = {
 	SHAMAN_WHEEL_ADDED   = "Nouveau totem dans la roue : %s.",
 	SHAMAN_WHEEL_LATER   = "Pas pendant un combat : la roue se règle après.",
 	SHAMAN_WHEEL_RECALL  = "Rappel totémique",
+	SHAMAN_WHEEL_CALL    = "Appel des éléments",
 	SHAMAN_WHEEL_CANCEL  = "Annuler",
 	SHAMAN_WHEEL_FAV_TITLE = "Favori",
 	SHAMAN_WHEEL_CANCEL_HELP = "ou clic droit, ou Échap, à tout moment",
@@ -79,6 +80,7 @@ local EN = {
 	SHAMAN_WHEEL_ADDED   = "New totem in the wheel: %s.",
 	SHAMAN_WHEEL_LATER   = "Not in combat: the wheel is set up afterwards.",
 	SHAMAN_WHEEL_RECALL  = "Totemic Recall",
+	SHAMAN_WHEEL_CALL    = "Call of the Elements",
 	SHAMAN_WHEEL_CANCEL  = "Cancel",
 	SHAMAN_WHEEL_FAV_TITLE = "Favourite",
 	SHAMAN_WHEEL_CANCEL_HELP = "or right-click, or Escape, at any time",
@@ -127,8 +129,10 @@ end
 -- haut), sx, sy (du point d'appui au curseur, ou nil) et `owner` (ses
 -- attributs : sectors, dead, inner, count<q>, locked<q>, center, still,
 -- far). Sortie : `result`, le nom de la part (« fav<q> », « s<q>_<n> »,
--- « recall ») ou false. 2.2.0 bêta 6, dans l'ordre : le centre (rien, ou le
--- Rappel totémique) ; pas bougé de `still` points depuis l'appui : rien ;
+-- « recall » : le sort du centre) ou false. Dans l'ordre : le centre (rien,
+-- ou son sort : Rappel totémique, Appel des éléments ; un appui-relâche sur
+-- place le lance : le code sécurisé ne voit que le départ et l'arrivée du
+-- curseur, pas le chemin) ; pas bougé de `still` points depuis l'appui : rien ;
 -- au-delà de `far` du centre (réglage) : rien ; sinon la part visée. Pas de fonction ni de table : l'environnement restreint du client
 -- les refuse. Angle 0 = haut, sens des aiguilles d'une montre.
 ns.SHAMAN_WHEEL_GEOMETRY = [[
@@ -351,8 +355,9 @@ function ns:ShamanWheelAttributes(sectors, scale)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
 	local db = self:DB()
-	local recall = db.shamanWheelCenter == "recall" and self:ShamanSpellName(ns.SHAMAN_RECALL.spell) or nil
-	if recall and not self:ShamanKnows(ns.SHAMAN_RECALL.spell) then recall = nil end
+	-- le sort du centre (part « recall » de l'extrait), s'il est appris
+	local spec = ns.SHAMAN_CENTER_SPELLS[db.shamanWheelCenter or "none"]
+	local recall = spec and self:ShamanKnows(spec.spell) and self:ShamanSpellName(spec.spell) or nil
 	local owner = { sectors = #sectors, dead = w.dead * scale, inner = w.inner * scale,
 		reach = ((self.ShamanWheelRadii and select(2, self:ShamanWheelRadii(sectors)) or w.outer)
 			+ (ns.SHAMAN_WHEEL_RIM or 0) + w.margin) * scale, atcursor = db.shamanWheelAtCursor ~= false,

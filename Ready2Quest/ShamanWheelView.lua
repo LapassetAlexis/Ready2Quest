@@ -388,10 +388,14 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 	end
 	-- le centre : la croix (ou le Rappel totémique) ; au trait : « Annuler »
 	local recall = ns.shamanWheel and ns.shamanWheel.attrs and ns.shamanWheel.attrs.center == "recall"
+	-- bêta 8 : le sort du centre (Rappel totémique ou Appel des éléments)
+	local spec = recall and ns.SHAMAN_CENTER_SPELLS[self:DB().shamanWheelCenter or "none"] or nil
+	if not spec then recall = false end
 	frame.recall = recall
+	frame.centerName = spec and (self:ShamanSpellName(spec.spell) or L.SHAMAN_WHEEL_RECALL) or nil
 	if art then
 		frame.hub:Hide()
-		local icon = recall and self:ShamanSpellIcon(ns.SHAMAN_RECALL.spell) or nil
+		local icon = spec and self:ShamanSpellIcon(spec.spell) or nil
 		if art.recallIcon then
 			if icon then art.recallIcon:SetTexture(icon) end
 			Shown(art.recallIcon, recall and icon ~= nil and count > 0)
@@ -401,7 +405,7 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 			if tex then tex:SetDesaturated(true); tex:SetAlpha(0.6) end
 		end
 	else
-		frame.hub:SetText(recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
+		frame.hub:SetText(recall and frame.centerName or L.SHAMAN_WHEEL_CANCEL)
 		Shown(frame.hub, count > 0)
 	end
 	-- les icônes
@@ -477,7 +481,7 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 		if art and art.close then art.close:Show() end
 		-- le Rappel au centre ; ailleurs (pas bougé, trop loin) : « Annuler »
 		local recall = part == "recall" or (part == "center" and frame.recall and not frame.cancelZone)
-		plate.name:SetText(recall and L.SHAMAN_WHEEL_RECALL or L.SHAMAN_WHEEL_CANCEL)
+		plate.name:SetText(recall and (frame.centerName or L.SHAMAN_WHEEL_RECALL) or L.SHAMAN_WHEEL_CANCEL)
 		plate.sub:SetText(recall and L.SHAMAN_WHEEL_RECALL_HELP or L.SHAMAN_WHEEL_CANCEL_HELP)
 		plate.sub:SetTextColor(Color(Theme.MUTED_LIGHT))
 		plate:SetWidth(math.max(160, (plate.sub:GetStringWidth() or 0) + 20))
