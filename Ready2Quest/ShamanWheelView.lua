@@ -19,6 +19,11 @@
 -- milieu, totem visé = sa case au bord. Plusieurs totems par élément : la
 -- couronne du bord grandit dans le dessin seulement. Sans atlas ou sans
 -- Cooldown : le dessin au trait de la bêta 2.
+--
+-- 2.2.0 bêta 8 : en mode raccourcis, la couronne du milieu montre quatre
+-- places fixes (haut, droite, bas, gauche) : un Appel (avec, en petit, les
+-- totems que sa page de la barre de totems du jeu posera), le Rappel
+-- totémique, ou le favori d'un élément ; une place vide ne montre rien.
 local ADDON, ns = ...
 if select(2, UnitClass("player")) ~= "SHAMAN" and not ns.SHAMAN_TEST then return end
 local L = ns.L
@@ -79,7 +84,11 @@ end
 -- Les places des icônes : favori au milieu de la couronne intérieure, chaque
 -- totem au milieu de sa part dans la couronne extérieure. Angle 0 = haut,
 -- sens des aiguilles. Rend { { part, element, totem, angle, radius, fav, a1, a2, r1, r2 } }.
-function ns:ShamanWheelLayout(sectors, scale)
+-- `quick` (bêta 8, les quatre places de ns:ShamanWheelQuick) : la couronne
+-- du milieu ne porte plus les favoris des secteurs mais ces places, par
+-- quarts fixes ; chacune garde sa place d'origine dans `quick` (une place
+-- « favori » se dessine et se nomme comme un favori).
+function ns:ShamanWheelLayout(sectors, scale, quick)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
 	local places = {}
@@ -90,9 +99,11 @@ function ns:ShamanWheelLayout(sectors, scale)
 	local rFav = (w.dead + w.inner) / 2 * scale
 	for q, sector in ipairs(sectors) do
 		local center = (q - 1) * span
-		places[#places + 1] = { part = "fav" .. q, element = sector.element, totem = sector.fav, angle = center,
-			radius = rFav, fav = true, locked = sector.locked,
-			a1 = center - span / 2, a2 = center + span / 2, r1 = w.dead * scale, r2 = w.inner * scale }
+		if not quick then
+			places[#places + 1] = { part = "fav" .. q, element = sector.element, totem = sector.fav, angle = center,
+				radius = rFav, fav = true, locked = sector.locked,
+				a1 = center - span / 2, a2 = center + span / 2, r1 = w.dead * scale, r2 = w.inner * scale }
+		end
 		local k = #sector.totems
 		for n, totem in ipairs(sector.totems) do
 			local angle, width
@@ -104,6 +115,16 @@ function ns:ShamanWheelLayout(sectors, scale)
 			places[#places + 1] = { part = "s" .. q .. "_" .. n, element = sector.element, totem = totem,
 				angle = angle % 360, radius = rIcon * scale, locked = sector.locked,
 				a1 = angle - width / 2, a2 = angle + width / 2, r1 = w.inner * scale, r2 = rOuter * scale }
+		end
+	end
+	for i = 1, quick and 4 or 0 do
+		local slot = quick[i]
+		if slot and slot.kind then
+			local center = (i - 1) * 90
+			places[#places + 1] = { part = "quick" .. i, quick = slot, element = slot.element, totem = slot.totem,
+				fav = slot.kind == "fav" or nil, locked = not slot.usable, angle = center,
+				radius = (slot.kind == "call" and w.callAt or (w.dead + w.inner) / 2) * scale,
+				a1 = center - 45, a2 = center + 45, r1 = w.dead * scale, r2 = w.inner * scale }
 		end
 	end
 	return places
@@ -119,6 +140,15 @@ ns.ShamanWheelAttrReader = AttrReader
 -- posé, objet-totem manquant
 function ns:ShamanWheelPlateText(place)
 	if not place then return nil end
+	local slot = place.quick
+	if slot and slot.kind ~= "fav" then
+		-- bêta 8 : un raccourci qui n'est pas un totem (un Appel, le Rappel)
+		if slot.kind == "recall" then return slot.name or L.SHAMAN_WHEEL_RECALL, L.SHAMAN_WHEEL_RECALL_SUB end
+		local count = place.count or 0
+		local sub = L.SHAMAN_WHEEL_CALL_SUB0
+		if count == 1 then sub = L.SHAMAN_WHEEL_CALL_SUB1 elseif count > 1 then sub = self:F("SHAMAN_WHEEL_CALL_SUB", count) end
+		return slot.name or L.SHAMAN_WHEEL_CALL, sub
+	end
 	local parts = {}
 	if place.fav then parts[#parts + 1] = L.SHAMAN_WHEEL_FAV_TITLE end
 	parts[#parts + 1] = L[ELEMENT_LABEL[place.element]]
@@ -264,8 +294,32 @@ local function IconAt(frame, index)
 	icon.ring:SetBlendMode("ADD")
 	icon.ring:SetPoint("CENTER")
 	icon.ring:Hide()
+	icon.minis = {}
 	frame.icons[index] = icon
 	return icon
+end
+
+-- Les petites icônes d'un Appel (bêta 8) : les totems que sa page de la barre
+-- de totems du jeu posera, sur un arc près de la limite des couronnes. Elles
+-- tiennent à l'icône (au-dessus des lumières) mais se posent sur le canevas :
+-- l'icône peut grossir sans les déplacer.
+local function Minis(frame, icon, place, list, scale)
+	local w = ns.SHAMAN_WHEEL
+	for _, mini in ipairs(icon.minis) do mini:Hide() end
+	for k, texture in ipairs(list or {}) do
+		local mini = icon.minis[k]
+		if not mini then
+			mini = icon:CreateTexture(nil, "ARTWORK")
+			mini:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+			icon.minis[k] = mini
+		end
+		local x, y = Polar(w.miniAt * scale, place.angle + (k - (#list + 1) / 2) * w.miniStep)
+		mini:SetSize(w.mini * scale, w.mini * scale)
+		mini:ClearAllPoints()
+		mini:SetPoint("CENTER", frame, "CENTER", x, y)
+		mini:SetTexture(texture)
+		mini:Show()
+	end
 end
 
 -- Les traits : un pool par groupe (« base » redessiné avec la roue, « focus »
@@ -324,10 +378,12 @@ local function Levels(frame)
 	frame.baseLevel = base
 end
 
--- Dessine les secteurs sur le canevas, à l'échelle `scale`
-function ns:ShamanWheelPaint(frame, sectors, scale)
+-- Dessine les secteurs sur le canevas, à l'échelle `scale` ; `quick` : les
+-- raccourcis de la couronne du milieu (nil : un favori par élément)
+function ns:ShamanWheelPaint(frame, sectors, scale, quick)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
+	frame.quick = quick
 	local count = #sectors
 	local _, rOuter = self:ShamanWheelRadii(sectors)
 	local rDead, rIn, rOut = w.dead * scale, w.inner * scale, rOuter * scale
@@ -372,8 +428,11 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 				Arc(frame, "base", rOut - 2 * scale, a1 + (count > 1 and 1.5 or 0), a2 - (count > 1 and 1.5 or 0), tone,
 					sector.locked and 0.35 or 0.95, 3 * scale)
 			end
-			-- la séparation des éléments (deux couronnes)
-			if count > 1 then Radial(frame, "base", a1, rDead + (art and 1 or 0) * scale, rOut, sepMain, sepMainA, 1.5) end
+			-- la séparation des éléments (deux couronnes ; raccourcis : celle du bord seulement)
+			if count > 1 then
+				Radial(frame, "base", a1, quick and (rIn + (art and 2.5 or 0) * scale) or (rDead + (art and 1 or 0) * scale), rOut,
+					sepMain, sepMainA, 1.5)
+			end
 			-- les séparations des totems (couronne extérieure)
 			local k = #sector.totems
 			if k > 1 then
@@ -383,6 +442,12 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 						Radial(frame, "base", b1, rIn + (art and 2.5 or 0) * scale, rOut, sepPart, sepPartA, 1)
 					end
 				end
+			end
+		end
+		-- bêta 8, raccourcis : la couronne du milieu en quatre quarts fixes
+		if quick then
+			for k = 0, 3 do
+				Radial(frame, "base", 45 + 90 * k, rDead + (art and 1 or 0) * scale, rIn, sepMain, sepMainA, 1.5)
 			end
 		end
 	end
@@ -410,26 +475,33 @@ function ns:ShamanWheelPaint(frame, sectors, scale)
 	end
 	-- les icônes
 	for _, icon in ipairs(frame.icons) do icon:Hide() end
-	frame.places = self:ShamanWheelLayout(sectors, scale)
+	frame.places = self:ShamanWheelLayout(sectors, scale, quick)
 	local posed = {}
 	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do posed[element] = self.ShamanPlaced and self:ShamanPlaced(element) end
 	for index, place in ipairs(frame.places) do
 		local icon = IconAt(frame, index)
-		local size = (place.fav and w.favIcon or w.icon) * scale
+		local slot = place.quick
+		local size = (slot and slot.kind == "call" and w.callIcon or place.fav and w.favIcon or w.icon) * scale
 		icon.size = size
 		icon:SetSize(size, size)
 		icon:SetFrameLevel((frame.baseLevel or 1) + 4)
 		local px, py = Polar(place.radius, place.angle)
 		icon:ClearAllPoints()
 		icon:SetPoint("CENTER", frame, "CENTER", px, py)
-		icon.tex:SetTexture(place.totem.icon or 134400)
+		icon.tex:SetTexture((place.totem and place.totem.icon) or (slot and slot.icon) or 134400)
 		icon.tex:SetDesaturated(place.locked and true or false)
 		icon:SetAlpha(place.locked and Theme.DIM_ALPHA or 1)
+		-- la bande de l'élément et l'anneau « déjà posé » : pour un totem seulement
 		icon.band:SetColorTexture(Color(Theme.ELEMENT and Theme.ELEMENT[place.element] or Theme.TEXT))
-		place.posed = posed[place.element] ~= nil and posed[place.element] == place.totem.key
+		Shown(icon.band, place.totem ~= nil)
+		place.posed = place.totem ~= nil and posed[place.element] ~= nil and posed[place.element] == place.totem.key
 		icon.ring:SetSize(size * 1.6, size * 1.6)
 		icon.ring:SetVertexColor(Color(Theme.ELEMENT and Theme.ELEMENT[place.element] or Theme.TEXT))
 		Shown(icon.ring, place.posed)
+		-- un Appel : en petit, les totems qu'il posera
+		local set = slot and slot.kind == "call" and slot.usable and self.ShamanCallSet and self:ShamanCallSet(slot.page) or nil
+		place.count = set and #set or nil
+		Minis(frame, icon, place, set, scale)
 		icon.halo:Hide()
 		icon.place = place
 		icon:Show()
@@ -489,13 +561,21 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 		return
 	end
 	if not found then
+		-- bêta 8 : une place de raccourci sans icône (vide), montrée depuis la page : son quart s'éclaire
+		local index = frame.quick and type(part) == "string" and tonumber(part:match("^quick(%d)$")) or nil
+		if index and frame.hasLight then
+			local w, mid = ns.SHAMAN_WHEEL, (index - 1) * 90
+			Light(frame.lightIn, mid - 45, mid + 45)
+			Radial(frame, "focus", mid - 45, w.dead * scale, w.inner * scale, Theme.SHINY, 0.9, 1.5, "ARTWORK")
+			Radial(frame, "focus", mid + 45, w.dead * scale, w.inner * scale, Theme.SHINY, 0.9, 1.5, "ARTWORK")
+		end
 		plate:Hide()
 		return
 	end
 	local p = found.place
 	if frame.hasLight then
 		-- la case, et elle seule : balayage figé, deux traits sur ses côtés
-		Light(p.fav and frame.lightIn or frame.lightOut, p.a1, p.a2)
+		Light((p.fav or p.quick) and frame.lightIn or frame.lightOut, p.a1, p.a2)
 		if p.a2 - p.a1 < 359.9 then
 			Radial(frame, "focus", p.a1, p.r1, p.r2, Theme.SHINY, 0.9, 1.5, "ARTWORK")
 			Radial(frame, "focus", p.a2, p.r1, p.r2, Theme.SHINY, 0.9, 1.5, "ARTWORK")
@@ -517,7 +597,7 @@ function ns:ShamanWheelFocus(frame, part, plateUp)
 	local name, sub = self:ShamanWheelPlateText(p)
 	plate.name:SetText(name)
 	plate.sub:SetText(sub)
-	plate.sub:SetTextColor(Color(Theme.ELEMENT and Theme.ELEMENT[p.element] or Theme.TEXT))
+	plate.sub:SetTextColor(Color(p.element and Theme.ELEMENT and Theme.ELEMENT[p.element] or (p.quick and Theme.MUTED_LIGHT) or Theme.TEXT))
 	plate:SetWidth(math.max(160, (plate.name:GetStringWidth() or 0) + 28, (plate.sub:GetStringWidth() or 0) + 20))
 	plate:Show()
 end
@@ -535,6 +615,8 @@ function ns:ShamanWheelPartAt(dx, dy, attrs, sx, sy)
 	local still = attrs.still or 0
 	if sx and (sx * sx + sy * sy) < still * still then return "center", true end
 	if (attrs.far or 0) > 0 and dist > attrs.far then return "center", true end
+	-- bêta 8, raccourcis : une place vide de la couronne du milieu
+	if attrs.quick and dist < (attrs.inner or 0) then return "center", true end
 	return nil, false
 end
 
@@ -552,7 +634,7 @@ function ns:ShamanWheelOpen(x, y, px, py)
 		view:SetScript("OnUpdate", function() ns:ShamanWheelTrack() end)
 	end
 	local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
-	self:ShamanWheelPaint(view, wheel.sectors or {}, wheel.scale or 1)
+	self:ShamanWheelPaint(view, wheel.sectors or {}, wheel.scale or 1, wheel.quick)
 	view:ClearAllPoints()
 	view:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * uiW, y * uiH)
 	view.cx, view.cy = x * uiW, y * uiH

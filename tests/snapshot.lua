@@ -1313,14 +1313,15 @@ local function Shaman(T, ns)
 	local load5 = rawget(_G, "loadstring") or load
 	local known = {}
 	for _, id in ipairs({ 8071, 8154, 8155, 2484, 5730, 6390, 6391, 8075, 8160, 8143, 3599, 6363, 6364, 8181,
-		8190, 8227, 5394, 6375, 8166, 5675, 8184, 36936 }) do known[id] = true end
+		8190, 8227, 5394, 6375, 8166, 5675, 8184, 36936, 66842 }) do known[id] = true end
 	_G.IsPlayerSpell = function(id) return known[id] == true end
 	_G.C_Item = { GetItemCount = function(id) return id == 5178 and 0 or 1 end }
 	local names = { [8155] = "Totem de Peau de pierre", [2484] = "Totem de lien terrestre", [6391] = "Totem de Griffes de pierre",
 		[8160] = "Totem de Force de la Terre", [8143] = "Totem de Séisme", [6364] = "Totem incendiaire",
 		[8190] = "Totem de Magma", [8227] = "Totem Langue de feu", [8181] = "Totem de résistance au Givre",
 		[6375] = "Totem guérisseur", [8166] = "Totem de Purification du poison", [5675] = "Totem Fontaine de mana",
-		[8184] = "Totem de résistance au Feu", [36936] = "Rappel totémique" }
+		[8184] = "Totem de résistance au Feu", [36936] = "Rappel totémique", [66842] = "Appel des éléments",
+		[66843] = "Appel des ancêtres", [66844] = "Appel des esprits" }
 	_G.C_Spell = { GetSpellName = function(id) return names[id] or ("Totem " .. id) end,
 		GetSpellTexture = function() return "Interface\\Icons\\Spell_Nature_StoneSkinTotem" end }
 	_G.UnitLevel = function() return 30 end
@@ -1353,6 +1354,35 @@ Snap.scenes["r2q-shaman-wheel"] = function(T)
 	ns:ShamanWheelPaint(canvas, ns.shamanWheel.sectors, 1)
 	ns:ShamanWheelFocus(canvas, "s2_2", false)
 	return canvas, "Ready2Quest : la roue des totems ouverte (trois éléments), part visée : Feu, deuxième totem"
+end
+
+-- 2.2.0 bêta 8 : les raccourcis de la couronne du milieu (en haut l'Appel des
+-- éléments, en bas le Rappel totémique, à droite et à gauche des favoris)
+Snap.scenes["r2q-options-shaman-quick"] = function(T)
+	return Options(T, T.NS, "classe", function(ns)
+		Shaman(T, ns)
+		ns:ShamanWheelSetInner("quick")
+	end), "Ready2Quest : réglages, Ma classe > Roue des totems, couronne du milieu en raccourcis (une liste par place)"
+end
+
+Snap.scenes["r2q-shaman-wheel-quick"] = function(T)
+	T.ResetWorld()
+	T.LoadModules()
+	local ns = T.NS
+	Shaman(T, ns)
+	ns:ShamanWheelSetInner("quick")
+	-- la barre de totems du jeu, simulée : trois totems dans la page de l'Appel des éléments
+	_G.C_ActionBar = { GetMultiCastBarIndex = function() return 12 end,
+		GetActionTexture = function(action) return action >= 133 and action <= 135 and "Interface\\Icons\\Spell_Nature_StoneSkinTotem" or nil end }
+	local wheel = ns.shamanWheel
+	wheel.sectors = ns:ShamanWheelContent()
+	wheel.scale = 1
+	wheel.attrs, _, wheel.quick = ns:ShamanWheelAttributes(wheel.sectors, 1)
+	local canvas = ns:ShamanWheelCanvas(UIParent, "DIALOG")
+	canvas:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+	ns:ShamanWheelPaint(canvas, wheel.sectors, 1, wheel.quick)
+	ns:ShamanWheelFocus(canvas, "quick1", false)
+	return canvas, "Ready2Quest : la roue des totems, raccourcis au milieu (en haut l'Appel des éléments, visé ; en bas le Rappel)"
 end
 
 Snap.scenes["r2q-options-nav"] = function(T)

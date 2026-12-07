@@ -66,6 +66,21 @@ ns.SHAMAN_CENTER_SPELLS = {
 	recall = ns.SHAMAN_RECALL,
 	call   = { spell = 66842, level = 20 },
 }
+-- 2.2.0 bêta 8 : les trois Appels (tables du client : 3 s d'incantation,
+-- coupée par le mouvement, pas de coût propre ; chacun lance les quatre
+-- boutons d'une page de la barre de totems du jeu), pour les raccourcis de la
+-- couronne du milieu (réglage par personnage, ShamanWheel.lua)
+ns.SHAMAN_CALLS = {
+	call1 = { spell = 66842, level = 20, page = 1 },   -- Appel des éléments
+	call2 = { spell = 66843, level = 30, page = 2 },   -- Appel des ancêtres
+	call3 = { spell = 66844, level = 40, page = 3 },   -- Appel des esprits
+}
+-- ce qu'une place de raccourci peut lancer, dans l'ordre de la liste
+ns.SHAMAN_QUICK_CHOICES = { "none", "call1", "call2", "call3", "recall", "fav:earth", "fav:fire", "fav:water", "fav:air" }
 
 -- la roue (PLAN.md 4.2), en points d'interface à l'échelle 100 %
 ns.SHAMAN_WHEEL = { dead = 30, inner = 86, outer = 152, margin = 12, icon = 34, favIcon = 38 }
+-- bêta 8, raccourcis de la couronne du milieu : l'icône d'un Appel (plus petite, plus près du centre) et, en
+-- petit sur un arc près de la limite des couronnes, les totems qu'il posera (un tous les `miniStep` degrés)
+ns.SHAMAN_WHEEL.callIcon, ns.SHAMAN_WHEEL.callAt = 30, 50
+ns.SHAMAN_WHEEL.mini, ns.SHAMAN_WHEEL.miniAt, ns.SHAMAN_WHEEL.miniStep = 13, 74, 11

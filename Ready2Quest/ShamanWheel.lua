@@ -42,6 +42,13 @@ local FR = {
 	SHAMAN_WHEEL_FAV_TITLE = "Favori",
 	SHAMAN_WHEEL_CANCEL_HELP = "ou clic droit, ou Échap, à tout moment",
 	SHAMAN_WHEEL_RECALL_HELP = "clic droit ou Échap : annuler",
+	SHAMAN_WHEEL_CALL2   = "Appel des ancêtres",
+	SHAMAN_WHEEL_CALL3   = "Appel des esprits",
+	SHAMAN_WHEEL_CALL_SUB  = "pose %d totems · 3 s sans bouger",
+	SHAMAN_WHEEL_CALL_SUB1 = "pose 1 totem · 3 s sans bouger",
+	SHAMAN_WHEEL_CALL_SUB0 = "3 s sans bouger",
+	SHAMAN_WHEEL_RECALL_SUB = "rend un quart du mana des totems posés",
+	SHAMAN_WHEEL_QUICK_HINT = "Appel des éléments et Rappel totémique : tu peux les mettre dans la couronne du milieu de la roue (Ma classe › Roue des totems, /r2q roue).",
 	SHAMAN_FX_strength   = "augmente la Force du groupe",
 	SHAMAN_FX_stoneskin  = "réduit les dégâts de mêlée subis",
 	SHAMAN_FX_earthbind  = "ralentit les ennemis autour",
@@ -85,6 +92,13 @@ local EN = {
 	SHAMAN_WHEEL_FAV_TITLE = "Favourite",
 	SHAMAN_WHEEL_CANCEL_HELP = "or right-click, or Escape, at any time",
 	SHAMAN_WHEEL_RECALL_HELP = "right-click or Escape: cancel",
+	SHAMAN_WHEEL_CALL2   = "Call of the Ancestors",
+	SHAMAN_WHEEL_CALL3   = "Call of the Spirits",
+	SHAMAN_WHEEL_CALL_SUB  = "places %d totems · 3 s, standing still",
+	SHAMAN_WHEEL_CALL_SUB1 = "places 1 totem · 3 s, standing still",
+	SHAMAN_WHEEL_CALL_SUB0 = "3 s, standing still",
+	SHAMAN_WHEEL_RECALL_SUB = "returns a quarter of the mana of placed totems",
+	SHAMAN_WHEEL_QUICK_HINT = "Call of the Elements and Totemic Recall: you can put them in the middle ring of the wheel (My class › Totem wheel, /r2q roue).",
 	SHAMAN_FX_strength   = "raises the group's Strength",
 	SHAMAN_FX_stoneskin  = "reduces melee damage taken",
 	SHAMAN_FX_earthbind  = "slows enemies around it",
@@ -135,6 +149,10 @@ end
 -- curseur, pas le chemin) ; pas bougé de `still` points depuis l'appui : rien ;
 -- au-delà de `far` du centre (réglage) : rien ; sinon la part visée. Pas de fonction ni de table : l'environnement restreint du client
 -- les refuse. Angle 0 = haut, sens des aiguilles d'une montre.
+-- 2.2.0 bêta 8 : en mode raccourcis (attribut `quick`), la couronne du milieu
+-- ne suit plus les éléments : quatre quarts fixes, « quick1 » en haut,
+-- « quick2 » à droite, « quick3 » en bas, « quick4 » à gauche (attributs
+-- quick<i> : la place lance quelque chose) ; une place vide ne lance rien.
 ns.SHAMAN_WHEEL_GEOMETRY = [[
 local result = false
 local sectors = owner:GetAttribute("sectors") or 0
@@ -149,25 +167,31 @@ elseif sectors > 0 and far > 0 and dist > far then
 	result = false
 elseif sectors > 0 then
 	local angle = (math.deg(math.atan2(dx, dy)) + 360) % 360
-	local span = 360 / sectors
-	local turned = (angle + span / 2) % 360
-	local q = math.floor(turned / span) + 1
-	if q > sectors then q = sectors end
-	if not owner:GetAttribute("locked" .. q) then
-		if dist < (owner:GetAttribute("inner") or 0) then
-			result = "fav" .. q
-		else
-			local k = owner:GetAttribute("count" .. q) or 0
-			if k > 0 then
-				local sub
-				if sectors == 1 then
-					sub = math.floor(((angle + 180 / k) % 360) / (360 / k))
-				else
-					sub = math.floor((turned - (q - 1) * span) / (span / k))
+	if owner:GetAttribute("quick") and dist < (owner:GetAttribute("inner") or 0) then
+		local i = math.floor(((angle + 45) % 360) / 90) + 1
+		if i > 4 then i = 4 end
+		if owner:GetAttribute("quick" .. i) then result = "quick" .. i end
+	else
+		local span = 360 / sectors
+		local turned = (angle + span / 2) % 360
+		local q = math.floor(turned / span) + 1
+		if q > sectors then q = sectors end
+		if not owner:GetAttribute("locked" .. q) then
+			if dist < (owner:GetAttribute("inner") or 0) then
+				result = "fav" .. q
+			else
+				local k = owner:GetAttribute("count" .. q) or 0
+				if k > 0 then
+					local sub
+					if sectors == 1 then
+						sub = math.floor(((angle + 180 / k) % 360) / (360 / k))
+					else
+						sub = math.floor((turned - (q - 1) * span) / (span / k))
+					end
+					if sub > k - 1 then sub = k - 1 end
+					if sub < 0 then sub = 0 end
+					result = "s" .. q .. "_" .. (sub + 1)
 				end
-				if sub > k - 1 then sub = k - 1 end
-				if sub < 0 then sub = 0 end
-				result = "s" .. q .. "_" .. (sub + 1)
 			end
 		end
 	end
@@ -349,8 +373,56 @@ function ns:ShamanWheelContent()
 	return sectors
 end
 
+-- 2.2.0 bêta 8 : les raccourcis de la couronne du milieu, par personnage.
+-- cfg.inner = "quick" (sinon : un favori par élément, comme avant) et
+-- cfg.quick = { haut, droite, bas, gauche }, chaque place valant "none",
+-- "call1" à "call3" (un Appel), "recall" (le Rappel totémique) ou
+-- "fav:<élément>" (le favori de cet élément). Rien ne change tout seul : une
+-- place dont le sort n'est pas appris, ou dont l'élément n'a pas de totem
+-- dans la roue, reste vide. Rend nil en mode favoris, sinon quatre places
+-- { value, kind, spell, page, name, icon, element, totem, locked, usable }.
+function ns:ShamanWheelQuick(sectors)
+	local cfg = self:ShamanWheelConfig()
+	if cfg.inner ~= "quick" then return nil end
+	local slots = {}
+	for i = 1, 4 do
+		local value = type(cfg.quick) == "table" and cfg.quick[i] or "none"
+		local slot = { value = value }
+		local call = ns.SHAMAN_CALLS[value]
+		local spec = call or (value == "recall" and ns.SHAMAN_RECALL) or nil
+		if spec then
+			slot.kind, slot.spell, slot.page = call and "call" or "recall", spec.spell, call and call.page or nil
+			-- pas encore appris : la place garde son icône, estompée, et ne lance rien
+			slot.name, slot.icon = self:ShamanSpellName(spec.spell), self:ShamanSpellIcon(spec.spell)
+			slot.usable = self:ShamanKnows(spec.spell) and slot.name ~= nil
+		elseif type(value) == "string" and value:sub(1, 4) == "fav:" then
+			for _, sector in ipairs(sectors or {}) do
+				if sector.element == value:sub(5) and sector.fav then
+					slot.kind, slot.element, slot.totem, slot.locked = "fav", sector.element, sector.fav, sector.locked and true or false
+					slot.name, slot.icon = sector.fav.name or sector.fav.spell, sector.fav.icon
+					slot.usable = not sector.locked and slot.name ~= nil
+				end
+			end
+		end
+		slots[i] = slot
+	end
+	return slots
+end
+
+-- Une fois par personnage : l'Appel des éléments ou le Rappel totémique est
+-- appris et la couronne du milieu est encore aux favoris : la page le propose
+function ns:ShamanWheelQuickHint()
+	local cfg = self:ShamanWheelConfig()
+	if cfg.quickHint or cfg.inner == "quick" then return false end
+	if not (self:ShamanKnows(ns.SHAMAN_CALLS.call1.spell) or self:ShamanKnows(ns.SHAMAN_RECALL.spell)) then return false end
+	cfg.quickHint = true
+	self:Print(L.SHAMAN_WHEEL_QUICK_HINT)
+	return true
+end
+
 -- Les attributs du cadre plein écran (lus par la géométrie) et du bouton
 -- (le sort de chaque part), à partir du contenu. `apply(frame, key, value)`.
+-- Rend aussi les raccourcis (nil en mode favoris).
 function ns:ShamanWheelAttributes(sectors, scale)
 	local w = ns.SHAMAN_WHEEL
 	scale = scale or 1
@@ -386,7 +458,17 @@ function ns:ShamanWheelAttributes(sectors, scale)
 			end
 		end
 	end
-	return owner, button
+	-- bêta 8 : les raccourcis (quatre quarts fixes de la couronne du milieu)
+	local quick = self:ShamanWheelQuick(sectors)
+	owner.quick = quick and true or nil
+	for i = 1, 4 do
+		local slot = quick and quick[i]
+		local on = slot and slot.usable and true or nil
+		owner["quick" .. i] = on
+		button["type-quick" .. i] = on and "spell" or nil
+		button["spell-quick" .. i] = on and slot.name or nil
+	end
+	return owner, button, quick
 end
 
 -- ---------------------------------------------------------------------------
@@ -496,7 +578,7 @@ function ns:ShamanWheelRefresh()
 	if on then self:ShamanWheelSettle() end
 	local sectors = on and self:ShamanWheelContent() or {}
 	wheel.scale = math.max(0.7, math.min(1.5, (tonumber(db.shamanWheelScale) or 100) / 100))
-	local ownerAttrs, buttonAttrs = self:ShamanWheelAttributes(sectors, wheel.scale)
+	local ownerAttrs, buttonAttrs, quick = self:ShamanWheelAttributes(sectors, wheel.scale)
 	for key, value in pairs(ownerAttrs) do wheel.owner:SetAttribute(key, value) end
 	for q = 1, 4 do
 		if ownerAttrs["count" .. q] == nil then wheel.owner:SetAttribute("count" .. q, nil) end
@@ -504,6 +586,12 @@ function ns:ShamanWheelRefresh()
 	end
 	if ownerAttrs.center == nil then wheel.owner:SetAttribute("center", nil) end
 	if ownerAttrs.far == nil then wheel.owner:SetAttribute("far", nil) end
+	wheel.owner:SetAttribute("quick", ownerAttrs.quick)
+	for i = 1, 4 do
+		wheel.owner:SetAttribute("quick" .. i, ownerAttrs["quick" .. i])
+		wheel.button:SetAttribute("type-quick" .. i, buttonAttrs["type-quick" .. i])
+		wheel.button:SetAttribute("spell-quick" .. i, buttonAttrs["spell-quick" .. i])
+	end
 	wheel.button:SetAttribute("type-recall", buttonAttrs["type-recall"])
 	wheel.button:SetAttribute("spell-recall", buttonAttrs["spell-recall"])
 	for q = 1, 4 do
@@ -514,8 +602,38 @@ function ns:ShamanWheelRefresh()
 			wheel.button:SetAttribute("spell-s" .. q .. "_" .. n, buttonAttrs["spell-s" .. q .. "_" .. n])
 		end
 	end
-	wheel.sectors, wheel.attrs = sectors, ownerAttrs
+	wheel.sectors, wheel.attrs, wheel.quick = sectors, ownerAttrs, quick
+	if on and #sectors > 0 then self:ShamanWheelQuickHint() end
 	return true
+end
+
+-- Les totems qu'un Appel posera : ceux de sa page dans la barre de totems du
+-- jeu, en icônes, dans l'ordre Terre, Feu, Eau, Air. L'action d'un
+-- emplacement : (barre - 1) × 12 + (page - 1) × 4 + emplacement (Feu 1,
+-- Terre 2, Eau 3, Air 4 : MultiCastActionBarFrame.lua du client). Lu hors
+-- combat ; en combat, ou si le client ne répond pas, la dernière lecture.
+function ns:ShamanCallSet(page)
+	wheel.sets = wheel.sets or {}
+	local last = wheel.sets[page] or {}
+	if InCombat() then return last end
+	local bar = rawget(_G, "C_ActionBar")
+	local index = type(bar) == "table" and bar.GetMultiCastBarIndex or nil
+	local texture = type(bar) == "table" and bar.GetActionTexture or rawget(_G, "GetActionTexture")
+	if type(index) ~= "function" or type(texture) ~= "function" then return last end
+	local ok, barIndex = pcall(index)
+	if not ok then return last end
+	barIndex = Plain(barIndex)
+	if type(barIndex) ~= "number" then return last end
+	local list = {}
+	for _, element in ipairs(ns.SHAMAN_ELEMENTS) do
+		local okIcon, icon = pcall(texture, (barIndex - 1) * 12 + (page - 1) * 4 + ns.SHAMAN_TOTEM_SLOTS[element])
+		if okIcon then
+			icon = Plain(icon)
+			if icon ~= nil then list[#list + 1] = icon end
+		end
+	end
+	wheel.sets[page] = list
+	return list
 end
 
 -- Ce que la sonde dit de la roue
@@ -531,6 +649,9 @@ function ns:ShamanWheelDiagLines(line)
 		.. tostring(wheel.pending == true) .. " ; clicks " .. tostring(wheel.clicks or 0) .. " (last " .. tostring(wheel.lastClick)
 		.. ") ; last part " .. tostring(wheel.lastPart))
 	line(self, "wheel sectors: " .. (#parts > 0 and table.concat(parts, " ") or "none"))
+	local quick = {}
+	for i, slot in ipairs(wheel.quick or {}) do quick[i] = tostring(slot.value) .. (slot.usable and "" or "(off)") end
+	line(self, "wheel middle ring: " .. (#quick > 0 and table.concat(quick, " ") or "favourites"))
 end
 
 -- Le totem posé de chaque élément : hors combat, lu (GetTotemInfo) ; en

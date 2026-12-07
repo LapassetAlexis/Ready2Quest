@@ -7,6 +7,14 @@
 -- une colonne par élément : case = dans la roue (geste long), rond = favori
 -- (geste court), totem pas encore appris grisé avec son niveau, objet-totem
 -- manquant nommé. Le contenu est par personnage (ShamanWheel.lua).
+--
+-- 2.2.0 bêta 8 : la couronne du milieu se règle : « un favori par élément »
+-- (comme avant) ou « mes raccourcis », quatre places fixes (haut, droite,
+-- bas, gauche) dont chacune lance un Appel, le Rappel totémique, le favori
+-- d'un élément, ou rien. Une rangée de plus à droite de l'aperçu (les rangées
+-- d'une ligne passent à 27 de haut, leur précision sur la même ligne) et,
+-- au-dessus des colonnes, une liste par place (les lignes de totems passent
+-- à 22) : la page tient toujours sans défiler.
 local ADDON, ns = ...
 if select(2, UnitClass("player")) ~= "SHAMAN" and not ns.SHAMAN_TEST then return end
 local L = ns.L
@@ -42,6 +50,13 @@ local FR = {
 	OPT_SHAMAN_WHEEL_LEVEL     = "niv. %d",
 	OPT_SHAMAN_WHEEL_MISSING   = "%s manquant : quête au niveau %d",
 	OPT_SHAMAN_WHEEL_NARROW    = "Plus de quatre : cibles étroites.",
+	OPT_SHAMAN_WHEEL_INNER     = "Couronne du milieu",
+	OPT_SHAMAN_WHEEL_INNER_DESC = "Geste court",
+	OPT_SHAMAN_WHEEL_INNER_FAV = "Un favori par élément",
+	OPT_SHAMAN_WHEEL_INNER_QUICK = "Mes raccourcis",
+	OPT_SHAMAN_WHEEL_QUICK_NONE = "Rien",
+	OPT_SHAMAN_WHEEL_QUICK_FAV = "Favori : %s",
+	OPT_SHAMAN_WHEEL_QUICK_OFF = "Geste court : le favori de l'élément visé (le rond de sa colonne).",
 }
 local EN = {
 	OPT_FAM_CLASS              = "My class",
@@ -73,6 +88,13 @@ local EN = {
 	OPT_SHAMAN_WHEEL_LEVEL     = "lvl %d",
 	OPT_SHAMAN_WHEEL_MISSING   = "%s missing: quest at level %d",
 	OPT_SHAMAN_WHEEL_NARROW    = "More than four: narrow targets.",
+	OPT_SHAMAN_WHEEL_INNER     = "Middle ring",
+	OPT_SHAMAN_WHEEL_INNER_DESC = "Short move",
+	OPT_SHAMAN_WHEEL_INNER_FAV = "One favourite per element",
+	OPT_SHAMAN_WHEEL_INNER_QUICK = "My shortcuts",
+	OPT_SHAMAN_WHEEL_QUICK_NONE = "Nothing",
+	OPT_SHAMAN_WHEEL_QUICK_FAV = "Favourite: %s",
+	OPT_SHAMAN_WHEEL_QUICK_OFF = "Short move: the favourite of the element you aim at (the dot in its column).",
 }
 ns.RegisterStrings(FR, EN)
 
@@ -131,6 +153,68 @@ function ns:ShamanWheelToggle(element, key, fav)
 		end
 	end
 	return self:ShamanWheelApply()
+end
+
+-- 2.2.0 bêta 8 : la couronne du milieu. "quick" : mes raccourcis ; sinon un
+-- favori par élément. Au premier passage : en haut l'Appel des éléments, en
+-- bas le Rappel totémique (s'ils sont appris), à droite le favori du Feu, à
+-- gauche celui de l'Air (à défaut de l'Eau) : ils gardent leur côté. Ensuite
+-- plus rien ne change sans le joueur.
+function ns:ShamanWheelSetInner(mode)
+	local cfg = self:ShamanWheelConfig()
+	cfg.inner = mode == "quick" and "quick" or nil
+	if cfg.inner and type(cfg.quick) ~= "table" then
+		local has = {}
+		for _, sector in ipairs(self:ShamanWheelContent()) do has[sector.element] = true end
+		local recall = self:ShamanKnows(ns.SHAMAN_RECALL.spell)
+		cfg.quick = {
+			self:ShamanKnows(ns.SHAMAN_CALLS.call1.spell) and "call1" or "fav:earth",
+			"fav:fire",
+			recall and "recall" or "fav:water",
+			has.air and "fav:air" or (recall and "fav:water" or "none"),
+		}
+	end
+	return self:ShamanWheelApply()
+end
+
+-- Ce que lance une place (1 haut, 2 droite, 3 bas, 4 gauche)
+function ns:ShamanWheelSetQuick(index, value)
+	local valid = false
+	for _, choice in ipairs(ns.SHAMAN_QUICK_CHOICES) do valid = valid or choice == value end
+	if not valid or type(index) ~= "number" or index < 1 or index > 4 then return false end
+	local cfg = self:ShamanWheelConfig()
+	if type(cfg.quick) ~= "table" then cfg.quick = { "none", "none", "none", "none" } end
+	cfg.quick[index] = value
+	return self:ShamanWheelApply()
+end
+
+-- Les choix d'une place : un sort pas encore appris, ou le favori d'un
+-- élément sans totem dans la roue, est grisé avec son niveau
+local QUICK_LABEL = { call1 = "SHAMAN_WHEEL_CALL", call2 = "SHAMAN_WHEEL_CALL2", call3 = "SHAMAN_WHEEL_CALL3", recall = "SHAMAN_WHEEL_RECALL" }
+function ns:ShamanWheelQuickChoices(sectors)
+	local has = {}
+	for _, sector in ipairs(sectors or {}) do has[sector.element] = true end
+	local options = {}
+	for _, value in ipairs(ns.SHAMAN_QUICK_CHOICES) do
+		local entry = { value = value }
+		local spec = ns.SHAMAN_CALLS[value] or (value == "recall" and ns.SHAMAN_RECALL) or nil
+		if value == "none" then
+			entry.label = L.OPT_SHAMAN_WHEEL_QUICK_NONE
+		elseif spec then
+			entry.label = self:ShamanSpellName(spec.spell) or L[QUICK_LABEL[value]]
+			if not self:ShamanKnows(spec.spell) then
+				entry.disabled, entry.hint = true, self:F("OPT_SHAMAN_WHEEL_LEVEL", spec.level)
+			end
+		else
+			local element = value:sub(5)
+			entry.label = self:F("OPT_SHAMAN_WHEEL_QUICK_FAV", L[ELEMENT_LABEL[element]])
+			if not has[element] then
+				entry.disabled, entry.hint = true, self:F("OPT_SHAMAN_WHEEL_LEVEL", ns.SHAMAN_TOTEM_ITEMS[element].level)
+			end
+		end
+		options[#options + 1] = entry
+	end
+	return options
 end
 
 -- Pose le contenu sur les cadres sécurisés ; en combat : à la fin du combat
@@ -201,21 +285,33 @@ end
 -- ---------------------------------------------------------------------------
 -- Le bloc de la page
 -- ---------------------------------------------------------------------------
-local TOP_H, ROW_H, ROW_GAP, LINE_H = 214, 32, 3, 24
+-- bêta 8 : sept rangées à droite de l'aperçu (la touche à 32, sa précision
+-- dessous ; les six autres à 27, leur précision sur la même ligne), une bande
+-- de quatre listes (STRIP_H) au-dessus des colonnes, des lignes de totems à 22.
+-- Le tout fait 458 de haut, le plus qu'un bloc puisse faire sans ascenseur :
+-- la vue des réglages offre 466 et le socle compte 8 sous un bloc (Options.lua ;
+-- au-delà de 467, le bloc entier serait même masqué).
+local TOP_H, ROW_H, ROW_SM, ROW_GAP, LINE_H, STRIP_H, NOTE_H = 214, 32, 27, 3, 22, 24, 28
 local PREVIEW = 214
 
-local function Row(parent, y, x, width, label, desc)
+-- `height` (ROW_H à défaut) ; `inline` : la précision à droite du libellé, sur sa ligne
+local function Row(parent, y, x, width, label, desc, height, inline)
+	height = height or ROW_H
 	local row = CreateFrame("Frame", nil, parent)
-	row:SetSize(width, ROW_H)
+	row:SetSize(width, height)
 	row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
 	row.bg = Theme.Solid(row, "BACKGROUND", Theme.ROW, 1)
 	row.bg:SetAllPoints()
 	row.label = Theme.Text(row, Theme.F_LABEL, Theme.LABEL)
-	row.label:SetPoint("TOPLEFT", row, "TOPLEFT", 10, desc and -4 or -11)
+	row.label:SetPoint("TOPLEFT", row, "TOPLEFT", 10, (desc and not inline) and -4 or -(math.floor((height - 14) / 2) + 2))
 	row.label:SetText(L[label])
 	if desc then
 		row.desc = Theme.Text(row, Theme.F_SMALL, Theme.MUTED)
-		row.desc:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
+		if inline then
+			row.desc:SetPoint("LEFT", row.label, "RIGHT", 8, 0)
+		else
+			row.desc:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
+		end
 		row.desc:SetText(L[desc])
 	end
 	return row
@@ -234,6 +330,13 @@ function ns:ShamanWheelOptionsBlock(page, width)
 	preview.canvas = self:ShamanWheelCanvas(preview)
 	preview.canvas:SetPoint("CENTER", preview, "CENTER", 0, 0)
 	preview:SetScript("OnUpdate", function(frame)
+		-- bêta 8 : la liste d'une place survolée : sa place s'allume dans l'aperçu
+		if frame.hold and frame.attrs then
+			ns:ShamanWheelFocus(frame.canvas, frame.hold, true)
+			frame.canvas.plate:ClearAllPoints()
+			frame.canvas.plate:SetPoint("BOTTOM", frame, "BOTTOM", 0, 2)
+			return
+		end
 		if not (frame:IsMouseOver() and frame.attrs) then
 			if frame.canvas.current then ns:ShamanWheelFocus(frame.canvas, nil) end
 			return
@@ -242,8 +345,10 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		local s = frame.canvas:GetEffectiveScale()
 		local px, py = frame.canvas:GetCenter()
 		if not (cx and px) then return end
-		local part = ns:ShamanWheelPartAt(cx / s - px, cy / s - py, frame.attrs)
-		frame.canvas.cancelZone = nil
+		local part, zone = ns:ShamanWheelPartAt(cx / s - px, cy / s - py, frame.attrs)
+		zone = zone or nil
+		if zone ~= frame.canvas.cancelZone then frame.canvas.current = "?" end
+		frame.canvas.cancelZone = zone
 		ns:ShamanWheelFocus(frame.canvas, part, true)
 		frame.canvas.plate:ClearAllPoints()
 		frame.canvas.plate:SetPoint("BOTTOM", frame, "BOTTOM", 0, 2)
@@ -284,7 +389,7 @@ function ns:ShamanWheelOptionsBlock(page, width)
 	block.keyRow = keyRow
 	y = y + ROW_H + ROW_GAP
 
-	local cursorRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_CURSOR", "OPT_SHAMAN_WHEEL_CURSOR_DESC")
+	local cursorRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_CURSOR", "OPT_SHAMAN_WHEEL_CURSOR_DESC", ROW_SM, true)
 	cursorRow.toggle = Theme.CreateToggle(cursorRow, nil, nil, "Button")
 	cursorRow.toggle:SetPoint("RIGHT", cursorRow, "RIGHT", -10, 0)
 	cursorRow.toggle:SetScript("OnClick", function()
@@ -292,9 +397,9 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		ns:ShamanWheelApply()
 	end)
 	block.cursorRow = cursorRow
-	y = y + ROW_H + ROW_GAP
+	y = y + ROW_SM + ROW_GAP
 
-	local sizeRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_SCALE")
+	local sizeRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_SCALE", nil, ROW_SM)
 	sizeRow.slider = Theme.CreateSlider(sizeRow, 150, 70, 150, 10, function(value)
 		db.shamanWheelScale = value
 		ns:ShamanWheelApply()
@@ -304,28 +409,35 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		function sizeRow.slider:FormatValue(value) return tostring(value) .. " %" end
 	end
 	block.sizeRow = sizeRow
-	y = y + ROW_H + ROW_GAP
+	y = y + ROW_SM + ROW_GAP
 
-	local centerRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_CENTER")
+	-- 2.2.0 bêta 8 : la couronne du milieu : un favori par élément, ou mes raccourcis
+	local innerRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_INNER", "OPT_SHAMAN_WHEEL_INNER_DESC", ROW_SM, true)
+	innerRow.dropdown = Theme.CreateDropdown(innerRow, 170, function(value) ns:ShamanWheelSetInner(value) end)
+	innerRow.dropdown:SetPoint("RIGHT", innerRow, "RIGHT", -10, 0)
+	block.innerRow = innerRow
+	y = y + ROW_SM + ROW_GAP
+
+	local centerRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_CENTER", nil, ROW_SM)
 	centerRow.dropdown = Theme.CreateDropdown(centerRow, 170, function(value)
 		db.shamanWheelCenter = value
 		ns:ShamanWheelApply()
 	end)
 	centerRow.dropdown:SetPoint("RIGHT", centerRow, "RIGHT", -10, 0)
 	block.centerRow = centerRow
-	y = y + ROW_H + ROW_GAP
+	y = y + ROW_SM + ROW_GAP
 
 	-- 2.2.0 bêta 6 : relâcher loin de la roue annule (distance au-delà du bord)
-	local farRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_FAR")
+	local farRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_FAR", nil, ROW_SM)
 	farRow.dropdown = Theme.CreateDropdown(farRow, 170, function(value)
 		db.shamanWheelFar = value
 		ns:ShamanWheelApply()
 	end)
 	farRow.dropdown:SetPoint("RIGHT", farRow, "RIGHT", -10, 0)
 	block.farRow = farRow
-	y = y + ROW_H + ROW_GAP
+	y = y + ROW_SM + ROW_GAP
 
-	local autoRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_AUTOADD", "OPT_SHAMAN_WHEEL_AUTOADD_DESC")
+	local autoRow = Row(block, y, rx, rw, "OPT_SHAMAN_WHEEL_AUTOADD", "OPT_SHAMAN_WHEEL_AUTOADD_DESC", ROW_SM, true)
 	autoRow.toggle = Theme.CreateToggle(autoRow, nil, nil, "Button")
 	autoRow.toggle:SetPoint("RIGHT", autoRow, "RIGHT", -10, 0)
 	autoRow.toggle:SetScript("OnClick", function()
@@ -334,13 +446,56 @@ function ns:ShamanWheelOptionsBlock(page, width)
 	end)
 	block.autoRow = autoRow
 
+	-- bêta 8 : les quatre places des raccourcis, une liste par place, alignées sur
+	-- les colonnes (haut, droite, bas, gauche : le côté doré du repère le dit, et
+	-- survoler une liste allume sa place dans l'aperçu). En mode « un favori par
+	-- élément » : une phrase à la place.
+	local colW = math.floor((width - 3 * 8) / 4)
+	local top = TOP_H + 6
+	block.strip = CreateFrame("Frame", nil, block)
+	block.strip:SetSize(width, STRIP_H)
+	block.strip:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -top)
+	block.stripNote = Theme.Text(block.strip, Theme.F_SMALL, Theme.MUTED)
+	block.stripNote:SetPoint("LEFT", block.strip, "LEFT", 2, 0)
+	block.stripNote:SetText(L.OPT_SHAMAN_WHEEL_QUICK_OFF)
+	block.slots = {}
+	for i = 1, 4 do
+		local cell = CreateFrame("Frame", nil, block.strip)
+		cell:SetSize(colW, STRIP_H)
+		cell:SetPoint("TOPLEFT", block.strip, "TOPLEFT", (i - 1) * (colW + 8), 0)
+		cell.mark = CreateFrame("Frame", nil, cell)
+		cell.mark:SetSize(13, 13)
+		cell.mark:SetPoint("LEFT", cell, "LEFT", 2, 0)
+		cell.mark.edge = Theme.Solid(cell.mark, "BACKGROUND", Theme.EDGE, 1)
+		cell.mark.edge:SetAllPoints()
+		cell.mark.inner = Theme.Solid(cell.mark, "BORDER", Theme.FIELD, 1)
+		cell.mark.inner:SetPoint("TOPLEFT", 1, -1)
+		cell.mark.inner:SetPoint("BOTTOMRIGHT", -1, 1)
+		cell.mark.side = Theme.Solid(cell.mark, "ARTWORK", Theme.GOLD, 1)
+		if i == 1 or i == 3 then
+			cell.mark.side:SetPoint(i == 1 and "TOPLEFT" or "BOTTOMLEFT", 1, i == 1 and -1 or 1)
+			cell.mark.side:SetPoint(i == 1 and "TOPRIGHT" or "BOTTOMRIGHT", -1, i == 1 and -1 or 1)
+			cell.mark.side:SetHeight(4)
+		else
+			cell.mark.side:SetPoint(i == 2 and "TOPRIGHT" or "TOPLEFT", i == 2 and -1 or 1, -1)
+			cell.mark.side:SetPoint(i == 2 and "BOTTOMRIGHT" or "BOTTOMLEFT", i == 2 and -1 or 1, 1)
+			cell.mark.side:SetWidth(4)
+		end
+		cell.dropdown = Theme.CreateDropdown(cell, colW - 21, function(value) ns:ShamanWheelSetQuick(i, value) end,
+			{ listWidth = math.max(colW - 21, 200) })
+		cell.dropdown:SetPoint("LEFT", cell.mark, "RIGHT", 6, 0)
+		if cell.dropdown.HookScript then
+			cell.dropdown:HookScript("OnEnter", function() preview.hold = "quick" .. i end)
+			cell.dropdown:HookScript("OnLeave", function() if preview.hold == "quick" .. i then preview.hold = nil end end)
+		end
+		block.slots[i] = cell
+	end
 	-- dans la roue : une colonne par élément
-	local top = TOP_H + 10
+	top = top + STRIP_H + 6
 	block.section = Theme.CreateSection(block, L.OPT_SHAMAN_WHEEL_INWHEEL, L.OPT_SHAMAN_WHEEL_INWHEEL_DESC)
 	block.section:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -top)
 	if block.section.SetWidth then block.section:SetWidth(width) end
-	top = top + 26
-	local colW = math.floor((width - 3 * 8) / 4)
+	top = top + 24
 	block.columns = {}
 	for index, element in ipairs(ns.SHAMAN_ELEMENTS) do
 		local col = CreateFrame("Frame", nil, block)
@@ -411,7 +566,7 @@ function ns:ShamanWheelOptionsBlock(page, width)
 		block.columns[index] = col
 	end
 	-- hauteur : la plus longue colonne (six totems) et sa note
-	local colH = 24 + 6 * LINE_H + 32
+	local colH = 24 + 6 * LINE_H + NOTE_H
 	for _, col in ipairs(block.columns) do col:SetHeight(colH) end
 	block:SetSize(width, top + colH)
 	block:SetScript("OnShow", function() ns:ShamanWheelOptionsPaint() end)
@@ -452,6 +607,20 @@ function ns:ShamanWheelOptionsPaint()
 		{ value = 180, label = L.OPT_SHAMAN_WHEEL_FAR_FAR },
 	})
 	block.farRow.dropdown:SetValue(tonumber(db.shamanWheelFar) or 100)
+	-- bêta 8 : la couronne du milieu et, en mode raccourcis, ce que lance chaque place
+	local sectors = (db.shamanWheel ~= false) and self:ShamanWheelContent() or {}
+	local quickMode = cfg.inner == "quick"
+	block.innerRow.dropdown:SetOptions({ { value = "fav", label = L.OPT_SHAMAN_WHEEL_INNER_FAV },
+		{ value = "quick", label = L.OPT_SHAMAN_WHEEL_INNER_QUICK } })
+	block.innerRow.dropdown:SetValue(quickMode and "quick" or "fav")
+	Shown(block.stripNote, not quickMode)
+	local choices = self:ShamanWheelQuickChoices(sectors)
+	for i, cell in ipairs(block.slots) do
+		Shown(cell, quickMode)
+		cell.dropdown:SetOptions(choices)
+		cell.dropdown:SetValue(type(cfg.quick) == "table" and cfg.quick[i] or "none")
+	end
+	if not quickMode then block.preview.hold = nil end
 	-- les colonnes
 	for _, col in ipairs(block.columns) do
 		local element = col.element
@@ -489,11 +658,11 @@ function ns:ShamanWheelOptionsPaint()
 	end
 	-- l'aperçu : le contenu tel que la roue le montrera, réduit à la case
 	local preview = block.preview
-	local sectors = (db.shamanWheel ~= false) and self:ShamanWheelContent() or {}
 	local _, rOuter = self:ShamanWheelRadii(sectors)
 	local scale = (PREVIEW / 2 - 4) / (rOuter + (ns.SHAMAN_WHEEL_RIM or 0))
-	self:ShamanWheelPaint(preview.canvas, sectors, scale)
-	preview.attrs = self:ShamanWheelAttributes(sectors, scale)
+	local attrs, _, quick = self:ShamanWheelAttributes(sectors, scale)
+	self:ShamanWheelPaint(preview.canvas, sectors, scale, quick)
+	preview.attrs = attrs
 end
 
 -- l'interrupteur de la famille (tête de la page) : la roue suit tout de suite

@@ -18,7 +18,8 @@ end
 local SAVED = {}
 for _, k in ipairs({ "IsPlayerSpell", "C_Item", "GetItemCount", "C_Spell", "InCombatLockdown", "issecretvalue",
 	"GetTotemInfo", "GetTotemTimeLeft", "C_Secrets", "GetBindingKey", "SecureHandlerWrapScript", "Ready2QuestCharDB",
-	"GetTime", "UnitLevel", "SetBinding", "GetBindingAction", "SaveBindings", "IsShiftKeyDown", "IsAltKeyDown", "IsControlKeyDown" }) do
+	"GetTime", "UnitLevel", "SetBinding", "GetBindingAction", "SaveBindings", "IsShiftKeyDown", "IsAltKeyDown", "IsControlKeyDown",
+	"C_ActionBar" }) do
 	SAVED[k] = rawget(_G, k)
 end
 
@@ -549,6 +550,214 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- 4c. Bêta 8 : les raccourcis de la couronne du milieu (quatre places fixes :
+-- un Appel, le Rappel totémique, le favori d'un élément, ou rien)
+-- ---------------------------------------------------------------------------
+do
+	Say("-- chamane : la roue, raccourcis de la couronne du milieu (bêta 8)")
+	-- la géométrie : quatre quarts fixes, pour l'extrait sécurisé comme pour l'affichage
+	local all = Attrs(3, { 5, 1, 1 }, { quick = true, quick1 = true, quick2 = true, quick3 = true, quick4 = true, still = 8 })
+	local reader = NS.ShamanWheelAttrReader(all)
+	local bad, n = {}, 0
+	for step = 0, 719 do
+		local angle = step / 2 + 0.13
+		local dx, dy = 58 * math.sin(math.rad(angle)), 58 * math.cos(math.rad(angle))
+		local want = "quick" .. (math.floor(((angle + 45) % 360) / 90) + 1)
+		local _, secure = Gesture(all, 0.5, 0.5, dx, dy)
+		local shown = NS.ShamanWheelPick(dx, dy, reader, dx, dy)
+		n = n + 1
+		if secure ~= want or shown ~= want then bad[#bad + 1] = angle .. ":" .. tostring(secure) .. "/" .. tostring(shown) end
+	end
+	Check("[ROUE] raccourcis : la couronne du milieu se lit par quarts fixes (haut, droite, bas, gauche), l'extrait comme l'affichage, 720 angles",
+		#bad == 0 and n == 720, table.concat(bad, " ", 1, math.min(#bad, 5)))
+	local some = NS.ShamanWheelAttrReader(Attrs(4, { 3, 3, 3, 3 }, { quick = true, quick1 = true, quick3 = true, center = "recall" }))
+	local P = function(angle, dist)
+		return NS.ShamanWheelPick(dist * math.sin(math.rad(angle)), dist * math.cos(math.rad(angle)), some)
+	end
+	Check("[ROUE] raccourcis : une place vide ne lance rien ; frontières à 45° ; le centre et la couronne du bord ne changent pas",
+		P(0, 58) == "quick1" and P(90, 58) == false and P(180, 58) == "quick3" and P(270, 58) == false
+		and P(44, 58) == "quick1" and P(46, 58) == false and P(0, 10) == "recall" and P(0, 119) == "s1_2" and P(90, 119) == "s2_2")
+
+	-- le contenu : par défaut rien ne change ; premier passage ; places vides
+	_G.C_Spell = { GetSpellName = function(id) return "Totem " .. id end, GetSpellTexture = function(id) return 1000 + id end }
+	_G.C_Item = { GetItemCount = function(id) return items[id] end }
+	known = { [8075] = true, [8071] = true, [3599] = true, [5394] = true, [66842] = true, [36936] = true }
+	items = { [5175] = 1, [5176] = 1, [5177] = 1 }
+	_G.Ready2QuestCharDB = nil
+	NS:ShamanWheelSettle(true)
+	local sectors = NS:ShamanWheelContent()        -- Terre (2 totems), Feu, Eau
+	local o0, b0, q0 = NS:ShamanWheelAttributes(sectors, 1)
+	Check("[ROUE] raccourcis : par défaut un favori par élément (aucun attribut de raccourci)",
+		#sectors == 3 and q0 == nil and o0.quick == nil and o0.quick1 == nil and b0["type-quick1"] == nil)
+	local printed = {}
+	local savedPrint = NS.Print
+	NS.Print = function(_, msg) printed[#printed + 1] = tostring(msg) end
+	local hinted = NS:ShamanWheelQuickHint()
+	local again = NS:ShamanWheelQuickHint()
+	NS.Print = savedPrint
+	Check("[ROUE] raccourcis : l'Appel ou le Rappel appris, la page est proposée une fois par personnage",
+		hinted == true and again == false and #printed == 1 and printed[1] == NS.L.SHAMAN_WHEEL_QUICK_HINT)
+	NS:ShamanWheelSetInner("quick")
+	local cfg = NS:ShamanWheelConfig()
+	local o1, b1, q1 = NS:ShamanWheelAttributes(sectors, 1)
+	Check("[ROUE] raccourcis, premier passage : en haut l'Appel des éléments, en bas le Rappel totémique, à droite le favori du Feu, à gauche celui de l'Eau (pas encore d'Air)",
+		cfg.inner == "quick" and cfg.quick[1] == "call1" and cfg.quick[2] == "fav:fire" and cfg.quick[3] == "recall"
+		and cfg.quick[4] == "fav:water" and o1.quick == true and o1.quick1 and o1.quick2 and o1.quick3 and o1.quick4
+		and b1["type-quick1"] == "spell" and b1["spell-quick1"] == "Totem 66842" and b1["spell-quick3"] == "Totem 36936"
+		and b1["spell-quick2"] == "Totem 3599" and b1["spell-quick4"] == "Totem 5394" and b1["spell-fav1"] == "Totem 8075"
+		and q1[1].kind == "call" and q1[1].page == 1 and q1[3].kind == "recall" and q1[2].kind == "fav" and q1[2].element == "fire")
+	NS:ShamanWheelSetQuick(2, "call2")             -- pas appris
+	NS:ShamanWheelSetQuick(4, "fav:air")           -- aucun totem d'Air
+	local o2, b2, q2 = NS:ShamanWheelAttributes(sectors, 1)
+	items[5177] = 0                                -- objet-totem de l'Eau absent
+	NS:ShamanWheelSetQuick(4, "fav:water")
+	local o3, b3, q3 = NS:ShamanWheelAttributes(NS:ShamanWheelContent(), 1)
+	items[5177] = 1
+	Check("[ROUE] raccourcis : un Appel pas appris, le favori d'un élément sans totem ou sans son objet-totem : la place reste vide",
+		o2.quick2 == nil and b2["type-quick2"] == nil and q2[2].kind == "call" and not q2[2].usable and o2.quick4 == nil
+		and q2[4].kind == nil and o3.quick4 == nil and q3[4].kind == "fav" and q3[4].locked == true and b3["spell-quick4"] == nil
+		and NS:ShamanWheelSetQuick(5, "call1") == false and NS:ShamanWheelSetQuick(1, "n'importe quoi") == false
+		and cfg.quick[1] == "call1")
+	NS:ShamanWheelSetQuick(2, "fav:fire")
+	known[8190] = true                             -- Magma : le favori du Feu change
+	NS:ShamanWheelSettle(true)
+	NS:ShamanWheelToggle("fire", "magma", true)
+	local _, b4 = NS:ShamanWheelAttributes(NS:ShamanWheelContent(), 1)
+	NS:ShamanWheelSetInner("fav")
+	local o5 = NS:ShamanWheelAttributes(NS:ShamanWheelContent(), 1)
+	local keptOff = cfg.inner == nil and cfg.quick[2] == "fav:fire"
+	NS:ShamanWheelSetInner("quick")
+	Check("[ROUE] raccourcis : une place « favori » suit le favori de son élément ; revenir aux favoris ne perd pas les places",
+		b4["spell-quick2"] == "Totem 8190" and o5.quick == nil and keptOff and cfg.inner == "quick" and cfg.quick[1] == "call1"
+		and cfg.quick[4] == "fav:water")
+
+	-- la barre de totems du jeu : ce qu'un Appel posera (Terre, Feu, Eau, Air), relu hors combat seulement
+	local savedBar = rawget(_G, "C_ActionBar")
+	local barReads = 0
+	_G.C_ActionBar = { GetMultiCastBarIndex = function() return 12 end,
+		GetActionTexture = function(action) barReads = barReads + 1; return ({ [133] = 901, [134] = 902, [135] = 903 })[action] end }
+	local set = NS:ShamanCallSet(1)
+	inCombat = true
+	local readsBefore = barReads
+	local inFight = NS:ShamanCallSet(1)
+	inCombat = false
+	_G.C_ActionBar = nil
+	local unread = NS:ShamanCallSet(1)
+	local never = NS:ShamanCallSet(3)
+	Check("[ROUE] un Appel : ses totems lus dans la barre de totems du jeu (Terre, Feu, Eau, Air ; emplacement vide sauté) ; en combat ou sans réponse, la dernière lecture",
+		#set == 3 and set[1] == 902 and set[2] == 901 and set[3] == 903 and inFight == set and barReads == readsBefore
+		and unread == set and #never == 0)
+
+	-- le dessin : quatre places au milieu, plus de favori par secteur
+	local savedTex, savedCreate, savedTime = rawget(_G, "C_Texture"), _G.CreateFrame, rawget(_G, "GetTime")
+	_G.C_Texture = { GetAtlasInfo = function() return { width = 1 } end }
+	_G.GetTime = function() return 1000 end
+	_G.CreateFrame = function(kind, ...)
+		local f = savedCreate(kind == "Cooldown" and "Frame" or kind, ...)
+		if kind == "Cooldown" then
+			function f:SetSwipeTexture() end
+			function f:SetSwipeColor() end
+			function f:Pause() end
+			function f:SetCooldown(start, duration) self.start, self.duration = start, duration end
+		end
+		return f
+	end
+	_G.C_ActionBar = { GetMultiCastBarIndex = function() return 12 end,
+		GetActionTexture = function(action) return ({ [133] = 901, [134] = 902, [135] = 903 })[action] end }
+	sectors = NS:ShamanWheelContent()              -- Terre 2, Feu 2 (favori Magma), Eau 1
+	local attrs, _, quick = NS:ShamanWheelAttributes(sectors, 1)
+	local plain = NS:ShamanWheelCanvas(UIParent)
+	NS:ShamanWheelPaint(plain, sectors, 1)
+	local linesFav = plain.lines.base.used
+	local canvas = NS:ShamanWheelCanvas(UIParent)
+	NS:ShamanWheelPaint(canvas, sectors, 1, quick)
+	local byPart, favParts = {}, 0
+	for _, icon in ipairs(canvas.icons) do
+		if icon:IsShown() and icon.place then
+			byPart[icon.place.part] = icon
+			if icon.place.part:sub(1, 3) == "fav" then favParts = favParts + 1 end
+		end
+	end
+	local call, fire, recall, water = byPart.quick1, byPart.quick2, byPart.quick3, byPart.quick4
+	local minis = 0
+	for _, mini in ipairs(call and call.minis or {}) do if mini:IsShown() then minis = minis + 1 end end
+	local mx, my = 0, 0
+	if call and call.minis[2] then _, _, _, mx, my = call.minis[2]:GetPoint() end
+	Check("[ROUE] raccourcis, dessin : quatre places au milieu (plus de favori par secteur) ; l'Appel plus petit, plus près du centre, avec en petit les totems qu'il posera ; le Rappel sans bande d'élément ; un favori comme avant",
+		favParts == 0 and call and fire and recall and water and math.abs(call:GetWidth() - 30) < 1e-6 and call.place.radius == 50
+		and call.place.count == 3 and minis == 3 and call.minis[1].texture == 902 and math.abs(mx) < 1e-6 and math.abs(my - 74) < 1e-6
+		and math.abs(recall:GetWidth() - 34) < 1e-6 and not recall.band:IsShown() and recall.place.angle == 180
+		and math.abs(fire:GetWidth() - 38) < 1e-6 and fire.band:IsShown() and fire.place.angle == 90 and fire.place.fav == true
+		and fire.place.totem.key == "magma" and water.place.angle == 270 and canvas.lines.base.used == linesFav + 4,
+		tostring(favParts) .. " " .. tostring(minis) .. " " .. tostring(mx) .. "," .. tostring(my) .. " " .. tostring(canvas.lines.base.used) .. "/" .. tostring(linesFav))
+	-- l'Appel visé : son quart (de 315° à 45°) par la lumière du milieu, la plaque dit ce qu'il fait
+	local inn, out = canvas.lightIn, canvas.lightOut
+	NS:ShamanWheelFocus(canvas, "quick1", false)
+	local callLit = inn:IsShown() and not out:IsShown() and math.abs(inn.rotation + math.rad(315)) < 1e-9
+		and math.abs((1000 - inn.start) / inn.duration - 0.25) < 1e-9 and math.abs(call:GetWidth() - 30 * 1.18) < 1e-6
+		and canvas.plate.name:GetText() == "Totem 66842" and canvas.plate.sub:GetText() == NS:F("SHAMAN_WHEEL_CALL_SUB", 3)
+	NS:ShamanWheelFocus(canvas, "quick3", false)
+	local recallLit = math.abs(inn.rotation + math.rad(135)) < 1e-9 and canvas.plate.name:GetText() == "Totem 36936"
+		and canvas.plate.sub:GetText() == NS.L.SHAMAN_WHEEL_RECALL_SUB
+	NS:ShamanWheelFocus(canvas, "quick2", false)
+	local favLit = canvas.plate.name:GetText() == "Totem 8190" and canvas.plate.sub:GetText():find(NS.L.SHAMAN_WHEEL_FAV_TITLE, 1, true) == 1
+	Check("[ROUE] raccourcis, place visée : son quart seul éclairé par la lumière du milieu, icône +18 % ; plaque : l'Appel (totems posés, 3 s sans bouger), le Rappel, le favori",
+		callLit and recallLit and favLit, tostring(inn.rotation) .. " " .. tostring(canvas.plate.sub:GetText()))
+	-- une place vide : zone d'annulation pour l'affichage ; tenue depuis la page, son quart s'éclaire quand même
+	NS:ShamanWheelSetQuick(4, "none")
+	attrs, _, quick = NS:ShamanWheelAttributes(sectors, 1)
+	NS:ShamanWheelPaint(canvas, sectors, 1, quick)
+	local part, zone = NS:ShamanWheelPartAt(-58, 0, attrs, -58, 0)
+	NS:ShamanWheelFocus(canvas, "quick4", true)
+	Check("[ROUE] raccourcis, place vide : l'affichage dit « Annuler » ; montrée depuis la page, son quart s'éclaire (de 225° à 315°), sans plaque",
+		part == "center" and zone == true and attrs.quick4 == nil and inn:IsShown() and math.abs(inn.rotation + math.rad(225)) < 1e-9
+		and not canvas.plate:IsShown())
+	_G.CreateFrame, _G.GetTime, _G.C_Texture = savedCreate, savedTime, savedTex
+
+	-- la page : la rangée « Couronne du milieu » et une liste par place
+	_G.UnitLevel = function() return 22 end
+	local family = NS:ClassFamily()
+	local page = CreateFrame("Frame", nil, UIParent)
+	local ok, block = pcall(family.tabs[1].build, NS, page, 700)
+	if ok and type(block) == "table" then
+		local inner, slots = block.innerRow.dropdown, block.slots
+		local shownQuick = inner:GetValue() == "quick" and slots[1]:IsShown() and not block.stripNote:IsShown()
+			and slots[1].dropdown:GetValue() == "call1" and slots[3].dropdown:GetValue() == "recall" and slots[4].dropdown:GetValue() == "none"
+		local refused = slots[2].dropdown:Choose("call2")          -- pas appris : grisé avec son niveau
+		local hint
+		for _, entry in ipairs(slots[2].dropdown.options) do if entry.value == "call2" then hint = entry.hint end end
+		local air
+		for _, entry in ipairs(slots[2].dropdown.options) do if entry.value == "fav:air" then air = entry end end
+		slots[4].dropdown:Choose("fav:water")
+		local chosen = cfg.quick[4] == "fav:water" and block.preview.attrs.quick4 == true
+		inner:Choose("fav")
+		local backFav = cfg.inner == nil and not slots[1]:IsShown() and block.stripNote:IsShown() and block.preview.attrs.quick == nil
+		inner:Choose("quick")
+		Check("[ROUE] page : « Couronne du milieu » (un favori par élément, mes raccourcis) et une liste par place ; un sort pas appris ou un élément sans totem grisé avec son niveau ; la page tient toujours sans défiler",
+			shownQuick and refused == false and hint == "niv. 30" and air and air.disabled == true and air.hint == "niv. 30" and chosen
+			and backFav and cfg.inner == "quick" and #slots[1].dropdown.options == #NS.SHAMAN_QUICK_CHOICES and block:GetHeight() <= 458,
+			tostring(shownQuick) .. " " .. tostring(refused) .. " " .. tostring(hint) .. " " .. tostring(chosen) .. " " .. tostring(backFav)
+			.. " " .. tostring(block:GetHeight()))
+	else
+		Check("[ROUE] page : « Couronne du milieu » et une liste par place", false, tostring(block))
+	end
+	NS.shamanWheelBlock = nil
+	_G.C_ActionBar = savedBar
+
+	-- les textes neufs existent en espagnol
+	local missing = {}
+	for _, key in ipairs({ "SHAMAN_WHEEL_CALL2", "SHAMAN_WHEEL_CALL3", "SHAMAN_WHEEL_CALL_SUB", "SHAMAN_WHEEL_CALL_SUB1",
+		"SHAMAN_WHEEL_CALL_SUB0", "SHAMAN_WHEEL_RECALL_SUB", "SHAMAN_WHEEL_QUICK_HINT", "OPT_SHAMAN_WHEEL_INNER",
+		"OPT_SHAMAN_WHEEL_INNER_DESC", "OPT_SHAMAN_WHEEL_INNER_FAV", "OPT_SHAMAN_WHEEL_INNER_QUICK", "OPT_SHAMAN_WHEEL_QUICK_NONE",
+		"OPT_SHAMAN_WHEEL_QUICK_FAV", "OPT_SHAMAN_WHEEL_QUICK_OFF" }) do
+		if NS.L[key] == key or not NS.STRINGS_TABLES.es[key] then missing[#missing + 1] = key end
+	end
+	Check("[ROUE] raccourcis : chaque texte neuf existe en français, anglais et espagnol", #missing == 0, table.concat(missing, ","))
+	known = {}
+	_G.Ready2QuestCharDB = nil
+end
+
+-- ---------------------------------------------------------------------------
 -- 5. La page Ma classe › Roue des totems
 -- ---------------------------------------------------------------------------
 do
@@ -563,9 +772,11 @@ do
 	local family = NS:ClassFamily()
 	local page = CreateFrame("Frame", nil, UIParent)
 	local ok, block = pcall(family.tabs[1].build, NS, page, 700)
-	Check("[ROUE] page : famille « Ma classe » (interrupteur de la roue, onglet construit), le bloc tient sans défiler (moins de 470 de haut)",
+	-- la vue des réglages fait 466 de haut (socle, Options.lua : 680 - 2 - 56 - 12 - 100 - 32 - 12) et le socle compte 8 sous
+	-- un bloc : au-delà de 458 l'ascenseur apparaît, au-delà de 467 le bloc entier est masqué
+	Check("[ROUE] page : famille « Ma classe » (interrupteur de la roue, onglet construit), le bloc tient sans ascenseur (458 de haut au plus)",
 		ok and family.id == "classe" and family.power == "shamanWheel" and type(block) == "table"
-		and block:GetHeight() <= 470 and block:GetWidth() == 700, tostring(ok and block:GetHeight() or block))
+		and block:GetHeight() <= 458 and block:GetWidth() == 700, tostring(ok and block:GetHeight() or block))
 	if ok and type(block) == "table" then
 		local earth = block.columns[1]
 		local rows = earth.rows
